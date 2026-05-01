@@ -71,3 +71,11 @@ reports/*.png
 .claude/settings.local.json
 CLAUDE.md
 .claude/
+
+# Local agent/context files
+CLAUDE.md
+.claude/
+docs/code_plan_v1.md
+docs/code_plan_v2.md
+docs/execution_plan_v1.md
+docs/execution_plan_v2.md
