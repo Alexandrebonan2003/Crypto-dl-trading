@@ -69,3 +69,5 @@ reports/*.png
 !reports/.gitkeep
 .claude/settings.local.json
 .claude/settings.local.json
+CLAUDE.md
+.claude/
