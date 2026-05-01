@@ -1,0 +1,47 @@
+.DEFAULT_GOAL := help
+
+.PHONY: help install lint format type test test-cov clean dataset-demo audit features report-baselines report-final
+
+help: ## Show available commands
+	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*##"}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
+
+install: ## Install all dependencies via uv
+	uv sync --all-groups
+
+lint: ## Run ruff check on src/ and tests/
+	uv run ruff check src/ tests/
+
+format: ## Run ruff format on src/ and tests/
+	uv run ruff format src/ tests/
+
+type: ## Run mypy on src/
+	uv run mypy src/
+
+test: ## Run pytest (unit tests)
+	uv run pytest tests/unit/ -q
+
+test-cov: ## Run pytest with coverage report
+	uv run pytest --cov=src --cov-report=term-missing --cov-fail-under=80 -q
+
+clean: ## Remove caches and build artifacts
+	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
+	find . -type d -name .mypy_cache -exec rm -rf {} + 2>/dev/null || true
+	find . -type d -name .ruff_cache -exec rm -rf {} + 2>/dev/null || true
+	find . -type d -name .pytest_cache -exec rm -rf {} + 2>/dev/null || true
+	find . -type d -name htmlcov -exec rm -rf {} + 2>/dev/null || true
+	find . -name "*.pyc" -delete 2>/dev/null || true
+
+dataset-demo: ## Fetch 1 month of BTC/USDT H1 demo data (parquet)
+	uv run python scripts/fetch_ohlcv.py --symbol BTC/USDT --timeframe 1h --since 30d --exchange binance
+
+audit: ## Run anti-leakage audit on feature store
+	uv run python -m src.features.audit
+
+features: ## Build feature store (all symbols, all families)
+	uv run python scripts/build_features.py
+
+report-baselines: ## Generate baselines comparison HTML report
+	uv run python scripts/generate_baseline_report.py
+
+report-final: ## Generate final V1 HTML report
+	uv run python scripts/generate_final_report.py
