@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help install lint format type test test-cov clean dataset-demo audit features report-baselines report-final
+.PHONY: help install lint format type test test-cov clean dataset-demo dataset audit features report-baselines report-final
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*##"}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
@@ -33,6 +33,9 @@ clean: ## Remove caches and build artifacts
 
 dataset-demo: ## Fetch 1 month of BTC/USDT H1 demo data (parquet)
 	uv run python scripts/fetch_ohlcv.py --symbol BTC/USDT --timeframe 1h --since 30d --exchange binance
+
+dataset: ## Fetch 4+ years BTC+ETH H1 data (full pipeline)
+	uv run python scripts/fetch_ohlcv.py --symbol BTC/USDT,ETH/USDT --timeframe 1h --since 2021-01-01 --exchange binance
 
 audit: ## Run anti-leakage audit on feature store
 	uv run python -m src.features.audit

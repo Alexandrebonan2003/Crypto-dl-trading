@@ -157,3 +157,442 @@ make lint && make type && make test    # 0 erreur ruff, 0 erreur mypy, 27/27 tes
 
 ### Prochaine tâche
 TASK-V1-07 — Ingestion OHLCV multi-actif via ccxt (`src/data/ingestion/ccxt_ohlcv.py`, `src/data/exceptions.py`, tests)
+
+---
+
+## [TASK-V1-07] — Ingestion OHLCV multi-actif via ccxt
+
+### Fichiers créés
+- `src/data/exceptions.py` — `DataIntegrityError`, `DataNotFoundError`
+- `src/data/ingestion/ccxt_ohlcv.py` — `OHLCVFetchRequest` (dataclass), `CCXTOHLCVFetcher` (pagination + retry tenacity), `_assert_invariants()`, `save_parquet()` (with fetched_at + source_version), `load_raw_parquet()`
+- `tests/fixtures/ohlcv_toy.py` — `make_ohlcv()`, `make_ccxt_rows()` synthetic fixtures
+- `tests/unit/data/ingestion/test_ccxt_ohlcv.py` — 8 tests
+
+### Commandes exécutées
+```bash
+uv run pytest tests/unit/data/ingestion/ -v   # 8/8 passed
+uv run ruff check src/data/ tests/unit/data/ingestion/ tests/fixtures/   # 0 erreur
+uv run mypy src/data/   # Success, 5 fichiers
+```
+
+### Résultat des validations
+- `ruff check` : 0 erreur ✓
+- `mypy src/data/` : 0 erreur ✓
+- `pytest tests/unit/data/ingestion/` : 8/8 passed ✓
+
+### Invariants vérifiés avant save
+- Pas de `ts` dupliqué
+- `ts` strictement monotone croissant
+- `high >= low`, `high >= open`, `high >= close`
+- `low <= open`, `low <= close`
+- `volume >= 0`
+- Violation → `DataIntegrityError`
+
+---
+
+## [TASK-V1-08] — Cleaning et alignement UTC
+
+### Fichiers créés
+- `src/data/cleaning/align.py` — `build_h1_grid()`, `align_to_grid()` (left-join sur grille régulière)
+- `src/data/cleaning/gaps.py` — `Gap`, `GapReport` (dataclasses), `detect_gaps()`, `fill_strategy()` (ffill/zero/interp/leave_null + max_hours + colonnes `_is_imputed` / `_imputed_age_hours`), `report_gaps()`
+- `tests/unit/data/cleaning/test_cleaning.py` — 14 tests
+
+### Commandes exécutées
+```bash
+uv run pytest tests/unit/data/cleaning/ -v   # 14/14 passed
+uv run ruff check --fix src/data/cleaning/ tests/unit/data/cleaning/  # 0 erreur
+uv run mypy src/data/cleaning/   # Success, 3 fichiers
+```
+
+### Résultat des validations
+- `ruff check` : 0 erreur ✓
+- `mypy` : 0 erreur ✓
+- `pytest` : 14/14 passed ✓
+
+### Politique de fill documentée
+- OHLCV : gaps > max_hours (défaut 24h) → leave_null, warning logué
+- Les colonnes `_is_imputed` et `_imputed_age_hours` tracent toutes les imputations
+
+---
+
+## [TASK-V1-09] — Loaders unifiés
+
+### Fichiers créés
+- `src/data/loaders.py` — `load_ohlcv()`, `load_panel()`, cache disque `joblib.Memory` dans `PATHS.DATA_CACHE`
+- `tests/unit/data/test_loaders.py` — 5 tests (schema, not found, filtre dates, multi-symbol, tri)
+
+### Commandes exécutées
+```bash
+uv run pytest tests/unit/data/test_loaders.py -v   # 5/5 passed
+uv run ruff check src/data/loaders.py              # 0 erreur
+uv run mypy src/data/loaders.py                    # Success
+```
+
+### Résultat des validations
+- `ruff check` : 0 erreur ✓
+- `mypy` : 0 erreur ✓ (ajout override joblib dans pyproject.toml)
+- `pytest` : 5/5 passed ✓
+
+---
+
+## [TASK-V1-10] — Labels direction + triple barrier + volatilité réalisée
+
+### Fichiers créés
+- `src/labels/direction.py` — `label_direction()` : fwd_logret, label_dir (±1/0), label_is_valid
+- `src/labels/triple_barrier.py` — `label_triple_barrier()` : implémentation numpy vectorisée, TP/SL/timeout
+- `src/labels/volatility_target.py` — `realized_volatility()` : std, Parkinson, Garman-Klass (rolling causal)
+- `tests/unit/labels/test_labels.py` — 12 tests
+
+### Commandes exécutées
+```bash
+uv run pytest tests/unit/labels/ -v   # 12/12 passed
+uv run ruff check src/labels/ tests/unit/labels/   # 0 erreur
+uv run mypy src/labels/   # Success, 4 fichiers
+```
+
+### Résultat des validations
+- `ruff check` : 0 erreur ✓
+- `mypy` : 0 erreur ✓
+- `pytest` : 12/12 passed ✓
+
+### Tests de non-leakage inclus
+- `test_direction_last_h_bars_invalid` : les h dernières lignes sont marquées invalides
+- `test_triple_barrier_no_future_leak` : masquer les futures données change les labels
+
+---
+
+## [TASK-V1-11] — Audit anti-leakage
+
+### Fichiers créés
+- `src/features/audit.py` — `LeakageCheck`, `LeakageReport`, `audit_time_monotonicity()`, `audit_label_leakage()`, `audit_no_future_peek()`, `run_full_audit()`, `__main__` block pour `make audit`
+- `tests/unit/features/test_audit.py` — 7 tests (duplicate ts, non-monotone, clean ts, shift(-1) detect, clean features, label=feature detect, uncorrelated)
+
+### Commandes exécutées
+```bash
+uv run pytest tests/unit/features/test_audit.py -v   # 7/7 passed
+uv run ruff check src/features/audit.py              # 0 erreur
+uv run mypy src/features/audit.py                    # Success
+```
+
+### Résultat des validations
+- `ruff check` : 0 erreur ✓
+- `mypy` : 0 erreur ✓
+- `pytest` : 7/7 passed ✓
+
+### Injections qui déclenchent des violations
+- `close.shift(-1)` comme feature → détecté par `audit_no_future_peek`
+- label dupliqué en feature → détecté par `audit_label_leakage` (|corr|=1.0 > 0.95)
+- timestamps dupliqués → détecté par `audit_time_monotonicity`
+
+---
+
+## [TASK-V1-12] — Splits temporels
+
+### Fichiers créés
+- `src/validation/splits.py` — `TemporalSplit` (frozen dataclass avec assertions), `simple_chronological_split()`, `walk_forward_expanding()`, `walk_forward_rolling()`, `split_dataframe()`
+- `tests/unit/validation/test_splits.py` — 9 tests (bounds, overlap rejection, no-overlap, embargo, expanding grow, chronology, rolling fixed-size, rows)
+
+### Commandes exécutées
+```bash
+uv run pytest tests/unit/validation/test_splits.py -v   # 9/9 passed
+uv run ruff check src/validation/splits.py              # 0 erreur
+uv run mypy src/validation/splits.py                    # Success
+make lint && make type && make test                     # 82/82, 0 erreur, 0 erreur
+```
+
+### Résultat des validations
+- `ruff check` : 0 erreur ✓
+- `mypy src/` : 0 erreur (31 fichiers) ✓
+- `pytest tests/unit/` : 82/82 passed ✓
+
+---
+
+## [TASK-V1-13] — Notebook EDA et rapport qualité
+
+### Fichiers créés/modifiés
+- `notebooks/V1_eda_quality.ipynb` — 10 sections EDA (couverture temporelle, distributions log-returns, volatilité rolling, corrélation BTC/ETH, outliers 5×MAD, gap analysis, labels direction, statistiques) + 10 takeaways rédigés
+- `scripts/fetch_ohlcv.py` — support multi-symbole `--symbol BTC/USDT,ETH/USDT` (comma-separated)
+- `Makefile` — ajout cible `dataset` (fetch 4+ ans BTC+ETH H1)
+- `reports/V1_data_quality.html` — export HTML du notebook exécuté
+- `reports/V1_eda_coverage.png`, `V1_eda_returns.png`, `V1_eda_volatility.png`, `V1_eda_labels.png` — figures générées
+
+### Commandes exécutées
+```bash
+uv run jupyter nbconvert --to notebook --execute notebooks/V1_eda_quality.ipynb --output V1_eda_quality.ipynb
+uv run jupyter nbconvert --to html notebooks/V1_eda_quality.ipynb --output-dir reports/
+make lint && make type && make test   # 82/82, 0 erreur, 0 erreur
+```
+
+### Résultat des validations
+- Notebook exécuté sans erreur sur données démo BTC 30 jours ✓
+- HTML exporté : `reports/V1_data_quality.html` (499 KB) ✓
+- `make lint` : 0 erreur ✓
+- `make type` : 0 erreur (31 fichiers) ✓
+- `make test` : 82/82 passed ✓
+
+### Notes
+- Avec données démo (30 jours BTC uniquement), les sections corrélation BTC/ETH et multi-symboles s'adaptent et affichent un message info
+- `make dataset` permet de fetch 4+ ans BTC+ETH pour le rapport complet
+- 10 takeaways rédigés dans la section 10 du notebook
+
+---
+
+## ✅ GATE V1-P1 VALIDÉE (données réelles confirmées — 2026-05-02)
+
+| Critère | Statut |
+|---------|--------|
+| Ingestion OHLCV multi-actif avec invariants | ✓ TASK-V1-07 |
+| Cleaning + alignement UTC, gap detection | ✓ TASK-V1-08 |
+| Loaders unifiés avec cache joblib | ✓ TASK-V1-09 |
+| Labels direction + triple barrier + vol réalisée | ✓ TASK-V1-10 |
+| Audit anti-leakage (code + tests : 0 violation) | ✓ TASK-V1-11 |
+| Splits temporels walk-forward | ✓ TASK-V1-12 |
+| Notebook EDA exporté HTML avec 10 takeaways | ✓ TASK-V1-13 |
+| `make lint && make type && make test` : 82/82 | ✓ |
+| Couverture ≥ 4 ans BTC+ETH | ✓ `make dataset` exécuté — 46 711 barres H1 (2021-01-01 → 2026-05-01) |
+| Gap rate < 0.5% BTC+ETH | ✓ 0.030% (14 barres manquantes sur 46 725 attendues) |
+
+### Notes techniques
+- `make audit` cible le feature store (Phase V1-P3, TASK-V1-25) — absence normale à ce stade.
+- L'audit leakage code passe en tests unitaires (7/7) ; il sera re-validé sur données réelles via `make audit` après `make features`.
+
+### Prochaine tâche
+TASK-V1-14 — Structures de données du backtest (`src/backtest/orders.py`, `portfolio.py`)
+
+---
+
+## [TASK-V1-14] — Structures de données du backtest
+
+### Fichiers créés
+- `src/backtest/orders.py` — `OrderSide`, `OrderType`, `OrderStatus` (StrEnum), `Order`, `Fill` (frozen dataclasses), `Trade` (dataclass), `make_order()` helper
+- `src/backtest/portfolio.py` — `Position`, `PortfolioSnapshot` (dataclasses), `Portfolio` (cash, positions, trades), `BacktestInvariantError`
+- `tests/unit/backtest/__init__.py`
+- `tests/unit/backtest/test_orders.py` — 9 tests
+- `tests/unit/backtest/test_portfolio.py` — 7 tests
+
+### Commandes exécutées
+```bash
+uv run pytest tests/unit/backtest/test_orders.py tests/unit/backtest/test_portfolio.py -v  # 16/16 passed
+uv run ruff check src/backtest/orders.py src/backtest/portfolio.py
+uv run mypy src/backtest/orders.py src/backtest/portfolio.py
+```
+
+### Résultat des validations
+- `ruff check` : 0 erreur ✓
+- `mypy` : 0 erreur ✓
+- `pytest` : 16/16 passed ✓
+
+### Décisions techniques
+- `Fill` inclut un champ `symbol` (non présent dans la spec) nécessaire pour `Portfolio.apply_fill()`
+- `Trade.pnl_net` est une propriété calculée à partir des fills entry/exit nets de fees
+
+---
+
+## [TASK-V1-15] — Engine event-driven core
+
+### Fichiers créés
+- `src/backtest/engine.py` — `Strategy` (Protocol), `SlippageModel` (Protocol), `BacktestResult` (dataclass), `BacktestEngine`
+- `tests/unit/backtest/test_engine.py` — 6 tests
+
+### Commandes exécutées
+```bash
+uv run pytest tests/unit/backtest/test_engine.py -v  # 6/6 passed
+uv run ruff check src/backtest/engine.py
+uv run mypy src/backtest/engine.py
+```
+
+### Résultat des validations
+- `ruff check` : 0 erreur ✓
+- `mypy` : 0 erreur ✓
+- `pytest` : 6/6 passed ✓
+
+### Logique d'exécution
+- Signal à la barre `i` → `execute_at_idx = i + delay` (défaut 1)
+- Promotion des ordres en tête de boucle (avant matching)
+- MARKET → fill à l'open + slippage ; LIMIT → fill si low ≤ limit_price (buy) ; STOP → fill si high ≥ stop_price (sell)
+- Invariant de fin de run : `equity == cash + unrealized ± 1e-6`
+
+---
+
+## [TASK-V1-16] — Modèles de slippage et frais
+
+### Fichiers créés
+- `src/backtest/fees.py` — `FeeModel.fee()` : MARKET/STOP→taker, LIMIT→maker
+- `src/backtest/slippage.py` — `ConstantSlippage`, `VolatilityAwareSlippage` (bps = min_bps + k_vol × (H-L)/close × 10000)
+- `tests/unit/backtest/test_fees_slippage.py` — 9 tests
+
+### Commandes exécutées
+```bash
+uv run pytest tests/unit/backtest/test_fees_slippage.py -v  # 9/9 passed
+uv run ruff check src/backtest/fees.py src/backtest/slippage.py
+uv run mypy src/backtest/fees.py src/backtest/slippage.py
+```
+
+### Résultat des validations
+- `ruff check` : 0 erreur ✓
+- `mypy` : 0 erreur ✓
+- `pytest` : 9/9 passed ✓
+
+---
+
+## [TASK-V1-17] — Métriques de performance
+
+### Fichiers créés
+- `src/backtest/metrics.py` — `PerformanceReport` (dataclass), `total_return`, `cagr`, `sharpe_ratio`, `sortino_ratio`, `max_drawdown`, `calmar_ratio`, `profit_factor`, `win_rate`, `compute_all()`
+- `tests/unit/backtest/test_metrics.py` — 12 tests
+
+### Commandes exécutées
+```bash
+uv run pytest tests/unit/backtest/test_metrics.py -v  # 12/12 passed
+uv run ruff check src/backtest/metrics.py
+uv run mypy src/backtest/metrics.py
+```
+
+### Résultat des validations
+- `ruff check` : 0 erreur ✓
+- `mypy` : 0 erreur ✓
+- `pytest` : 12/12 passed ✓
+
+---
+
+## [TASK-V1-18] — Baseline Buy & Hold
+
+### Fichiers créés
+- `src/models/baselines/buyhold.py` — `BuyHoldStrategy` : achète 99% du cash au premier bar, hold forever
+- `scripts/run_baseline_buyhold.py` — CLI avec logging MLflow (experiment `V1_baselines`)
+
+### Résultat des validations
+- Testé via `generate_baseline_report.py` ✓
+- Pas de tests unitaires dédiés (comportement trivial couvert par test_engine)
+
+---
+
+## [TASK-V1-19] — Baselines règles classiques
+
+### Fichiers créés
+- `src/models/baselines/rules.py` — `DonchianBreakout`, `MovingAverageCross`, `RSIMeanReversion`
+- `scripts/run_baseline_rules.py` — CLI exécutant les 3 stratégies, logging MLflow
+- `tests/unit/models/baselines/test_rules.py` — 6 tests
+
+### Commandes exécutées
+```bash
+uv run pytest tests/unit/models/baselines/test_rules.py -v  # 6/6 passed
+uv run ruff check src/models/baselines/rules.py
+uv run mypy src/models/baselines/rules.py
+```
+
+### Résultat des validations
+- `ruff check` : 0 erreur ✓
+- `mypy` : 0 erreur ✓
+- `pytest` : 6/6 passed ✓
+
+---
+
+## [TASK-V1-20] — Baseline LightGBM direction 24h
+
+### Fichiers créés
+- `src/features/basic.py` — `compute_basic_features()` : 11 features causales (log_return_1h/4h/24h, volatility_24h/168h, atr_14, rsi_14, volume_zscore_24h/168h, hour_of_day, day_of_week)
+- `src/models/baselines/lgbm_baseline.py` — `LGBMDirectionBaseline`, `LGBMStrategy`
+- `scripts/run_baseline_lgbm.py` — CLI walk-forward 5 folds, logging MLflow (AUC + Sharpe par fold)
+- `tests/unit/models/baselines/test_lgbm.py` — 4 tests
+
+### Commandes exécutées
+```bash
+uv run pytest tests/unit/models/baselines/test_lgbm.py -v  # 4/4 passed
+uv run ruff check src/features/basic.py src/models/baselines/lgbm_baseline.py
+uv run mypy src/features/basic.py src/models/baselines/lgbm_baseline.py
+```
+
+### Résultat des validations
+- `ruff check` : 0 erreur ✓
+- `mypy` : 0 erreur ✓ (fix `dict[str, Any]` pour params LightGBM)
+- `pytest` : 4/4 passed ✓
+
+### Note
+- Labels mappés : -1→0, 0→1, 1→2 pour classification multiclass LightGBM
+
+---
+
+## [TASK-V1-21] — Rapport HTML comparatif baselines
+
+### Fichiers créés
+- `src/backtest/reporting.py` — `compare_backtests()` : HTML autocontenu Plotly inline (equity curves normalisées, drawdown underwater, tableau métriques)
+- `scripts/generate_baseline_report.py` — orchestrateur BTC+ETH toutes baselines → `reports/V1_baselines.html`
+- `reports/V1_baselines.html` — rapport HTML généré
+
+### Commandes exécutées
+```bash
+make report-baselines  # ~9 min (BTC+ETH, LightGBM walk-forward 5 folds)
+make lint && make type && make test
+```
+
+### Résultat des validations
+- `make lint` : 0 erreur ✓
+- `make type` : 0 erreur (42 fichiers src/) ✓
+- `make test` : 135/135 passed ✓
+- `reports/V1_baselines.html` : généré ✓
+
+---
+
+---
+
+## [BUGFIX-V1-P2] — Correction incohérences financières rapport baselines
+
+### Cause racine
+`Portfolio.equity()` utilisait `cash + unrealized_pnl` où `unrealized_pnl = (mark - avg_entry) * qty`.
+Or `cash` a déjà eu le notional complet déduit à l'achat : `cash_after = initial - price*qty - fees`.
+L'equity résultante était `initial - 2*price*qty + mark*qty - fees`, i.e. manquait le `cost_basis`.
+En conséquence, l'equity devenait négative dès une baisse de ~1%, causant MaxDD > 100% et Sharpe aberrant.
+
+Formule correcte : `equity = cash + sum(qty × mark_price)` (valeur de marché absolue, pas PnL relatif).
+
+Bug secondaire : `profit_factor()` et `win_rate()` retournaient `0.0` pour zéro trades clôturés
+(ex. Buy & Hold) au lieu de `nan` → rapport affichait PF=0 au lieu de N/A.
+
+### Fichiers corrigés
+- `src/backtest/portfolio.py` — `equity()` : `cash + sum(qty × mark_price)` ; `to_snapshot()` : utilise `self.equity()` ; `check_invariant()` : vérifie equity >= 0 et cohérence unrealized_pnl
+- `src/backtest/metrics.py` — `profit_factor()` et `win_rate()` : retournent `float("nan")` si aucun trade clôturé
+- `src/backtest/reporting.py` — `compare_backtests()` : affiche "N/A" pour PF/WinRate nan
+
+### Tests ajoutés / corrigés
+- `tests/unit/backtest/test_portfolio.py` : correction `test_equity_invariant_holds` (nouvelle formule), ajout `test_equity_correct_after_buy`, `test_equity_nonnegative_spot_long_only`
+- `tests/unit/backtest/test_metrics.py` : correction `test_win_rate_no_trades` (nan attendu), ajout `test_profit_factor_no_closed_trades`
+- `tests/unit/backtest/test_engine.py` : ajout `test_buyhold_equity_never_negative`, `test_buyhold_maxdd_bounded_100pct`, `test_strategy_cannot_buy_more_than_cash`
+
+### Commandes exécutées
+```bash
+make lint && make type && make test   # 141/141 passed
+make report-baselines                 # reports/V1_baselines.html régénéré
+```
+
+### Nouvelles métriques clés (cohérentes)
+| Stratégie | Total Return | Sharpe | Max DD | PF |
+|-----------|-------------|--------|--------|----|
+| BH_BTC | +166.7% | 0.61 | 77.2% | N/A |
+| LGBM_BTC | -91.0% | -9.34 | 91.0% | 0.11 |
+
+- Equity Buy & Hold : toujours ≥ 0 ✓
+- Max DD Buy & Hold ≤ 100% ✓
+- Sharpe LGBM cohérent avec le signe du return ✓
+- PF Buy & Hold : N/A (aucun trade clôturé) ✓
+
+---
+
+## ✅ GATE V1-P2 VALIDÉE (métier)
+
+| Critère | Statut |
+|---------|--------|
+| Structures backtest (orders, portfolio, engine) | ✓ TASK-V1-14/15 |
+| Slippage + fees réalistes | ✓ TASK-V1-16 |
+| Métriques de performance (Sharpe, MaxDD, Calmar, PF) | ✓ TASK-V1-17 + BUGFIX |
+| Baseline Buy & Hold BTC + ETH | ✓ TASK-V1-18 |
+| Baselines règles (Donchian, MA Cross, RSI) | ✓ TASK-V1-19 |
+| LightGBM walk-forward 5 folds, résultat documenté | ✓ TASK-V1-20 |
+| Rapport HTML comparatif généré | ✓ `reports/V1_baselines.html` BUGFIX |
+| Equity spot long-only jamais négative | ✓ BUGFIX + tests dédiés |
+| Max DD borné à [0, 100%] | ✓ BUGFIX + tests dédiés |
+| PF = N/A si aucun trade clôturé | ✓ BUGFIX |
+| `make lint && make type && make test` : 141/141 | ✓ |
+
+### Prochaine tâche
+TASK-V1-22 — Features momentum multi-échelles (`src/features/momentum.py`)

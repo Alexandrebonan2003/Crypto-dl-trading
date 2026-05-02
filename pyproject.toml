@@ -74,6 +74,10 @@ disallow_untyped_defs = true
 module = "ccxt"
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+module = "joblib"
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 timeout = 60

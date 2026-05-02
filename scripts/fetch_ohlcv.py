@@ -115,16 +115,22 @@ def save_parquet(df: pl.DataFrame, symbol: str, timeframe: str, exchange_id: str
 def main() -> None:
     setup_logging()
     parser = argparse.ArgumentParser(description="Fetch OHLCV data from a ccxt exchange.")
-    parser.add_argument("--symbol", default="BTC/USDT")
+    parser.add_argument(
+        "--symbol", "--symbols", default="BTC/USDT",
+        help="Comma-separated list of symbols, e.g. 'BTC/USDT,ETH/USDT'",
+    )
     parser.add_argument("--timeframe", default="1h")
     parser.add_argument("--since", default="30d", help="ISO date or Nd (e.g. 30d)")
     parser.add_argument("--exchange", default="binance")
     args = parser.parse_args()
 
+    symbols = [s.strip() for s in args.symbol.split(",")]
     since_dt = _parse_since(args.since)
-    df = fetch_ohlcv(args.symbol, args.timeframe, since_dt, args.exchange)
-    if len(df) > 0:
-        save_parquet(df, args.symbol, args.timeframe, args.exchange)
+
+    for sym in symbols:
+        df = fetch_ohlcv(sym, args.timeframe, since_dt, args.exchange)
+        if len(df) > 0:
+            save_parquet(df, sym, args.timeframe, args.exchange)
 
 
 if __name__ == "__main__":
