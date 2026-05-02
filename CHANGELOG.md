@@ -1,5 +1,192 @@
 # CHANGELOG
 
+## [TASK-V1-22] — Features momentum multi-échelles
+
+### Fichiers créés/modifiés
+- `src/features/momentum.py` — `compute_momentum_features()` : log_return/simple_return/roc_zscore ×5 horizons, MACD (EMA adjust=False), momentum_14, price_accel, distance_from_max/min_30d (shift(1) causal), time_since_new_high_30d (O(n) loop)
+- `tests/unit/features/test_momentum.py` — 9 tests (manuel, causalité, MACD, roc_zscore, colonnes présentes)
+
+### Commandes exécutées
+```bash
+uv run ruff check src/features/momentum.py   # 0 erreur
+uv run mypy src/features/momentum.py          # 0 erreur
+uv run pytest tests/unit/features/test_momentum.py -v   # 9/9 passed
+```
+
+### Résultat
+- `ruff` : 0 erreur ✓
+- `mypy` : 0 erreur ✓
+- `pytest` : 9/9 passed ✓
+
+---
+
+## [TASK-V1-23] — Features volatilité
+
+### Fichiers créés
+- `src/features/volatility.py` — `compute_volatility_features()` : atr_{14,24,168}, realized_vol_std_{24,168}h (annualisée), parkinson_vol_{24,168}h, garman_klass_vol_{24,168}h, vol_of_vol_30d, vol_regime_flag (rolling Q80/Q20 1260 bars), vol_term_structure
+- `tests/unit/features/test_volatility.py` — 8 tests (ATR positif, Parkinson H=L=0, vol constante=0, régime {-1,0,1}, term structure ratio, causalité)
+
+### Commandes exécutées
+```bash
+uv run ruff check src/features/volatility.py   # 0 erreur
+uv run mypy src/features/volatility.py          # 0 erreur
+uv run pytest tests/unit/features/test_volatility.py -v   # 8/8 passed
+```
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur ✓ | `pytest` : 8/8 passed ✓
+
+---
+
+## [TASK-V1-24] — Features volume
+
+### Fichiers créés
+- `src/features/volume.py` — `compute_volume_features()` : volume_zscore_{24,168}h, obv (cum_sum causal), obv_slope_24h, vwap_deviation_24h (rolling causal), volume_clustering_ratio, up_volume_ratio_24h (toujours [0,1])
+- `tests/unit/features/test_volume.py` — 6 tests (zscore constant=0, OBV croissant, ratio [0,1], all-down=0, causalité)
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur ✓ | `pytest` : 6/6 passed ✓
+
+---
+
+## [TASK-V1-25] — Feature store orchestrateur
+
+### Fichiers créés
+- `src/features/pipeline.py` — `FeaturePipelineConfig` (dataclass + from_yaml), `FeatureStoreBuilder` (build + save + manifest), audit post-build automatique
+- `configs/datasets/feature_store_v1.yaml` — schema_version: v1, families: [momentum, volatility, volume]
+- `tests/unit/features/test_pipeline.py` — 6 tests (config, YAML, colonnes présentes, schema_version, audit, save)
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur ✓ | `pytest` : 6/6 passed ✓
+
+---
+
+## [TASK-V1-26] — Dataset PyTorch fenêtré
+
+### Fichiers créés
+- `src/training/datasets.py` — `TemporalScaler` (fit/transform/save/load, fit sur train uniquement), `WindowedTimeSeriesDataset` (sliding window, exclusion null targets)
+- `tests/unit/training/test_datasets.py` — 6 tests (shape, len, null exclusion, scaler fit train only, transform zero mean, save/load)
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur ✓ | `pytest` : 6/6 passed ✓
+
+---
+
+## [TASK-V1-27] — LSTM baseline DL
+
+### Fichiers créés
+- `src/models/lstm/model.py` — `LSTMDirectionClassifier` (LightningModule) : 2-layer LSTM hidden=128, LayerNorm, linear head, AdamW + CosineAnnealingLR, torchmetrics (accuracy, auroc, f1_macro)
+- `configs/models/lstm_v1.yaml` — hidden_size:128, n_layers:2, dropout:0.2, lr:1e-3, batch:64, window:64
+- `tests/unit/models/test_lstm.py` — 4 tests (shape, reproducibilité, training_step, outputs différents)
+- `pyproject.toml` — ajout overrides mypy pour lightning, pytorch_lightning, torchmetrics, lightgbm
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur ✓ | `pytest` : 4/4 passed ✓
+
+---
+
+## [TASK-V1-28] — Transformer encoder léger
+
+### Fichiers créés
+- `src/models/transformer/model.py` — `TemporalTransformer` (LightningModule) : input_proj→d_model, SinusoidalPositionalEncoding, n_layers=4 TransformerEncoderLayer, CAUSAL MASK (triu bool), AttentionPooling apprenante, linear head, AdamW + warmup + cosine
+- `configs/models/transformer_v1.yaml` — d_model:128, n_heads:4, n_layers:4, d_ff:256, dropout:0.1
+- `tests/unit/models/test_transformer.py` — 5 tests dont test_causal_mask CRITIQUE (noise aux positions > t → outputs positions ≤ t inchangés, tolérance 1e-5)
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur ✓ | `pytest` : 5/5 passed ✓ (causal mask test PASS)
+
+---
+
+## [TASK-V1-22..28] — Validation finale Phase V1-P3
+
+### Commandes exécutées
+```bash
+make lint && make type && make test
+```
+
+### Résultat
+- `make lint` : 0 erreur (49 fichiers src/) ✓
+- `make type` : 0 erreur ✓
+- `make test` : 185/185 passed ✓
+
+---
+
+## [BUGFIX-V1-P3] — Validation opérationnelle `make features` + `make audit`
+
+### Problèmes corrigés
+1. **`make features` échouait** : `scripts/build_features.py` inexistant.
+2. **`make audit` échouait** : le feature store était vide car `FeatureStoreBuilder.build()` cherchait les données dans `data/processed/ohlcv/` (vide), pas dans `data/raw/binance/`.
+3. **`make audit` ValueError** : `schema_version` (String) inclus dans `feature_cols` → `astype(float)` échouait.
+4. **`make audit` 93422 duplicate timestamps** : `run_full_audit` concaténait BTC + ETH avant d'auditer, causant des faux doublons de timestamps.
+
+### Fichiers créés/modifiés
+- `scripts/build_features.py` — CLI : lit depuis `data/raw/binance/`, appelle `build_from_df()`, sauvegarde dans `data/processed/feature_store/`
+- `src/features/pipeline.py` — ajout `build_from_df()` (accepte un DataFrame pré-chargé) ; `build()` délègue à `build_from_df()` ; `save()` accepte `Symbol | str`
+- `src/features/audit.py` — `run_full_audit()` : audit par fichier parquet séparément (pas de concat multi-symboles) ; filtre `feature_cols` aux seules colonnes numériques, exclut `schema_version` et `symbol`
+
+### Commandes exécutées
+```bash
+make features   # BTC_USDT + ETH_USDT : 46711 rows × 49 cols (43 features)
+make audit      # 0 violation (6 PASS : time_monotonicity×2, future_peek×2, label_leakage×2)
+make lint && make type && make test  # 0 erreur, 185/185 passed
+```
+
+### Résultat
+- `make features` : ✓ 2 parquets écrits dans `data/processed/feature_store/`
+- `make audit` : ✓ 0 violation
+- `make lint` : 0 erreur ✓ | `make type` : 0 erreur (49 fichiers) ✓ | `make test` : 185/185 ✓
+
+---
+
+## ✅ GATE V1-P3 VALIDÉE (opérationnel)
+
+| Critère | Statut |
+|---------|--------|
+| Features momentum (5 horizons, MACD, momentum_14, price_accel, dist max/min, time_since_high) | ✓ TASK-V1-22 |
+| Features volatilité (ATR, realized vol, Parkinson, GK, vol_of_vol, vol_regime, term_structure) | ✓ TASK-V1-23 |
+| Features volume (zscore, OBV, VWAP dev, clustering ratio, up_vol ratio) | ✓ TASK-V1-24 |
+| Feature store orchestrateur avec audit post-build | ✓ TASK-V1-25 |
+| Dataset PyTorch fenêtré + TemporalScaler (fit sur train uniquement) | ✓ TASK-V1-26 |
+| LSTM (2-layer, LayerNorm, AdamW, CosineAnnealingLR) | ✓ TASK-V1-27 |
+| Transformer (causal mask triu, sinusoidal PE, attention pooling) + test_causal_mask PASS | ✓ TASK-V1-28 |
+| `make features` : 2 parquets, 43 features, 46711 rows par symbole | ✓ BUGFIX |
+| `make audit` : 0 violation sur feature store complet BTC+ETH | ✓ BUGFIX |
+| `make lint && make type && make test` : 185/185 | ✓ |
+| Toutes features causales (0 lookahead) | ✓ |
+
+### Prochaine tâche
+TASK-V1-29 — Walk-forward production (`src/validation/walk_forward.py`)
+
+---
+
+## [TASK-V1-29] — Walk-forward production
+
+### Fichiers créés
+- `src/validation/walk_forward.py` — `StrategyFactory` (type alias), `WalkForwardFoldResult` + `WalkForwardResult` (dataclasses), `run_walk_forward()` : itère les splits, scaler optionnel fit sur train uniquement, appelle `strategy_factory(train, val, test)` à chaque fold, run BacktestEngine sur test, concatène equity OOS, calcule median/IQR Sharpe
+- `scripts/walk_forward_final.py` — CLI : BuyHold + LightGBM walk-forward sur BTC+ETH, logging MLflow (experiment `V1_walk_forward`), tableau récapitulatif
+- `tests/unit/validation/test_walk_forward.py` — 8 tests (n_folds correct, chronologie, scaler fit sur train only, nouveau modèle par fold, OOS concat, splits vides, ValueError sans feature_cols, BuyHold equity ≥ 0)
+
+### Commandes exécutées
+```bash
+uv run ruff check src/validation/walk_forward.py scripts/walk_forward_final.py   # 0 erreur
+uv run mypy src/validation/walk_forward.py scripts/walk_forward_final.py          # 0 erreur
+uv run pytest tests/unit/validation/test_walk_forward.py -v                       # 8/8 passed
+make lint && make type && make test                                                # 193/193, 0 erreur
+```
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur (50 fichiers) ✓ | `pytest` : 193/193 passed ✓
+
+### Décisions techniques
+- `StrategyFactory = Callable[[pl.DataFrame, pl.DataFrame, pl.DataFrame], Strategy]` : factory reçoit (train, val, test) pour permettre l'entraînement fold-spécifique (LightGBM, DL)
+- Scaler stocké dans `WalkForwardFoldResult.scaler` pour inspection et audit
+- OOS equity concatenée via `how="diagonal"` pour robustesse aux colonnes potentiellement absentes
+- `walk_forward_final.py` utilise `basic_features` + `label_direction` (données raw) car le feature store V1 est partitionné par symbole sans labels
+
+### Prochaine tâche
+TASK-V1-30 — Ensemble multi-seed simple (`src/models/ensemble.py`)
+
+
 ## [TASK-V1-01] — Initialisation du repo et de l'environnement uv
 
 ### Fichiers créés

@@ -265,21 +265,36 @@ def run_full_audit(feature_store_path: Path, ts_col: str = "ts") -> LeakageRepor
         raise FileNotFoundError(feature_store_path)
 
     if feature_store_path.is_dir():
-        parquets = list(feature_store_path.rglob("*.parquet"))
+        parquets = sorted(feature_store_path.rglob("*.parquet"))
         if not parquets:
             raise FileNotFoundError(f"No parquet files in {feature_store_path}")
-        df = pl.concat([pl.read_parquet(p) for p in parquets], how="diagonal")
     else:
-        df = pl.read_parquet(feature_store_path)
+        parquets = [feature_store_path]
 
-    feature_cols = [c for c in df.columns if c != ts_col and not c.startswith("label_")]
-    label_cols = [c for c in df.columns if c.startswith("label_")]
+    metadata_cols = {"schema_version", "symbol"}
+    numeric_dtypes = (pl.Float64, pl.Float32, pl.Int64, pl.Int32, pl.Int16, pl.Int8)
 
-    r_mono = audit_time_monotonicity(df, ts_col=ts_col)
-    r_peek = audit_no_future_peek(df, feature_cols=feature_cols, ts_col=ts_col)
-    r_lbl = audit_label_leakage(df, label_cols=label_cols, feature_cols=feature_cols)
+    # Audit each parquet separately (multi-symbol stores share timestamps across files)
+    all_reports: list[LeakageReport] = []
+    for pq_path in parquets:
+        logger.info("Auditing {}", pq_path)
+        df = pl.read_parquet(pq_path)
 
-    report = _merge_reports(r_mono, r_peek, r_lbl)
+        feature_cols = [
+            c for c in df.columns
+            if c != ts_col
+            and not c.startswith("label_")
+            and c not in metadata_cols
+            and df[c].dtype in numeric_dtypes
+        ]
+        label_cols = [c for c in df.columns if c.startswith("label_")]
+
+        r_mono = audit_time_monotonicity(df, ts_col=ts_col)
+        r_peek = audit_no_future_peek(df, feature_cols=feature_cols, ts_col=ts_col)
+        r_lbl = audit_label_leakage(df, label_cols=label_cols, feature_cols=feature_cols)
+        all_reports.append(_merge_reports(r_mono, r_peek, r_lbl))
+
+    report = _merge_reports(*all_reports)
 
     audit_dir = PATHS.REPORTS / "audit"
     audit_dir.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,35 @@
+{
+  "has_violations": false,
+  "checks": [
+    {
+      "name": "time_monotonicity",
+      "passed": true,
+      "details": "Timestamps are unique and monotone increasing"
+    },
+    {
+      "name": "future_peek",
+      "passed": true,
+      "details": "No shift(-1) pattern detected in 47 features"
+    },
+    {
+      "name": "label_leakage",
+      "passed": true,
+      "details": "No feature\u00d7label |corr| > 0.95"
+    },
+    {
+      "name": "time_monotonicity",
+      "passed": true,
+      "details": "Timestamps are unique and monotone increasing"
+    },
+    {
+      "name": "future_peek",
+      "passed": true,
+      "details": "No shift(-1) pattern detected in 47 features"
+    },
+    {
+      "name": "label_leakage",
+      "passed": true,
+      "details": "No feature\u00d7label |corr| > 0.95"
+    }
+  ]
+}

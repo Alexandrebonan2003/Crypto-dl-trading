@@ -78,6 +78,22 @@ ignore_missing_imports = true
 module = "joblib"
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+module = "lightning"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "pytorch_lightning"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "torchmetrics.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "lightgbm"
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 timeout = 60
