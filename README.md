@@ -1,8 +1,8 @@
 # crypto-dl-trading
 
-> Leakage-safe ML/DL research platform for BTC/ETH time-series with realistic backtesting, causal feature engineering and walk-forward validation.
+> Leakage-safe ML/DL research platform for BTC/ETH time-series with realistic backtesting, causal feature engineering, walk-forward validation and lightweight deep learning baselines.
 
-This repository is an end-to-end research platform for evaluating machine learning and deep learning models on crypto time-series. It is designed as a **CV-friendly ML/DL engineering project**: clean data pipelines, strict temporal validation, realistic backtesting, experiment tracking, feature-store generation, and honest reporting.
+This repository is an end-to-end research platform for evaluating machine learning and deep learning models on crypto time-series. It is designed as a **CV-friendly ML/DL engineering project**: clean data pipelines, strict temporal validation, realistic backtesting, experiment tracking, feature-store generation, model training, and honest reporting.
 
 It is **not** presented as a profitable trading bot and does not provide financial advice.
 
@@ -28,7 +28,7 @@ The goal is to demonstrate rigorous ML/DL methodology on a noisy, non-stationary
 
 ## Current status
 
-**V1 in progress — Phases V1-P0, V1-P1, V1-P2 and V1-P3 completed.**
+**V1 complete — end-to-end ML/DL research pipeline implemented and validated.**
 
 | Phase | Theme | Status |
 |---|---|---|
@@ -36,19 +36,22 @@ The goal is to demonstrate rigorous ML/DL methodology on a noisy, non-stationary
 | V1-P1 | OHLCV ingestion, cleaning, labels, leakage audit, temporal splits, EDA | Done |
 | V1-P2 | Event-driven backtest engine, costs, baselines, baseline report | Done |
 | V1-P3 | Feature store, PyTorch datasets, LSTM, Transformer | Done |
-| V1-P4 | Walk-forward final validation, final report, research report | In progress |
+| V1-P4 | Walk-forward validation, DL integration, final report, research report | Done |
 
-### Current validation status
+### Final validation status
 
 | Check | Status |
 |---|---|
-| `make features` | Passing |
-| `make audit` | Passing |
 | `make lint` | Passing |
 | `make type` | Passing |
-| `make test` | 193/193 passing |
+| `make test` | 205/205 passing |
+| `make features` | Passing |
+| `make audit` | Passing |
+| `make report-final` | Passing |
 | Feature store | Generated for BTC/USDT and ETH/USDT |
 | Leakage audit | No violations detected |
+| Final report | `reports/V1_final_report.html` |
+| Research report | `reports/V1_research_report.md` |
 
 ---
 
@@ -59,7 +62,7 @@ The goal is to demonstrate rigorous ML/DL methodology on a noisy, non-stationary
 | Assets | BTC/USDT, ETH/USDT |
 | Timeframe | H1 |
 | Data source | Binance OHLCV via ccxt |
-| Data coverage | 2021-01-01 to latest available date |
+| Data coverage | 2021-01-01 to 2026-05-01 |
 | Labels | Direction, triple barrier, realized volatility |
 | Feature families | Momentum, volatility, volume |
 | Baselines | Buy & Hold, Donchian, MA Cross, RSI, LightGBM |
@@ -99,7 +102,7 @@ crypto-dl-trading/
 │   ├── data/               # Ingestion, cleaning, loaders
 │   ├── features/           # Momentum, volatility, volume, pipeline, audit
 │   ├── labels/             # Direction, triple-barrier, realized volatility labels
-│   ├── models/             # Baselines, LSTM, Transformer, ensemble
+│   ├── models/             # Baselines, DL strategy wrapper, LSTM, Transformer, ensemble
 │   ├── backtest/           # Orders, portfolio, engine, fees, slippage, metrics, reporting
 │   ├── training/           # PyTorch datasets and temporal scaler
 │   ├── validation/         # Temporal splits and walk-forward validation
@@ -121,14 +124,14 @@ All reported performance is net of transaction costs and slippage. Gross-only me
 
 ### 3. Baseline-first methodology
 
-Every future model must be compared against:
+Every model is compared against:
 
 - Buy & Hold BTC;
 - Buy & Hold ETH;
 - rule-based baselines;
 - LightGBM.
 
-A deep learning model that does not beat LightGBM must be reported as such.
+A deep learning model that does not beat LightGBM or Buy & Hold is reported as such.
 
 ---
 
@@ -180,16 +183,23 @@ make features
 make audit
 ```
 
-Generate the baseline report:
+Train the V1 DL models:
 
 ```bash
-make report-baselines
+make train-lstm
+make train-transformer
 ```
 
-Open the report:
+Generate the final report:
 
 ```bash
-xdg-open reports/V1_baselines.html
+make report-final
+```
+
+Open the final report:
+
+```bash
+xdg-open reports/V1_final_report.html
 ```
 
 Start MLflow UI:
@@ -221,6 +231,8 @@ make dataset-demo        # fetch 1 month BTC/USDT H1
 make dataset             # fetch/process real BTC+ETH H1 dataset
 make features            # build feature store
 make audit               # run leakage audit on feature store
+make train-lstm          # train LSTM baseline and export predictions
+make train-transformer   # train Transformer baseline and export predictions
 make report-baselines    # generate baseline performance report
 make report-final        # generate final V1 report
 ```
@@ -360,37 +372,39 @@ This correction prevents impossible negative equity in spot long-only strategies
 
 ---
 
-## Latest baseline results
+## Final V1 results
 
-The baseline results are generated in:
+The final report is generated in:
 
 ```text
-reports/V1_baselines.html
+reports/V1_final_report.html
 ```
 
-Current baseline sanity-check highlights:
+### Buy & Hold and ML baselines
 
 | Strategy | Total Return | Sharpe | Max DD | Notes |
 |---|---:|---:|---:|---|
-| Buy & Hold BTC | +166.7% | 0.61 | 77.2% | Plausible crypto drawdown profile |
-| Buy & Hold ETH | +209.6% | 0.66 | 81.4% | Higher return, higher drawdown |
-| LightGBM BTC | -91.7% | -9.72 | 91.7% | Weak baseline after costs |
-| LightGBM ETH | -91.1% | -5.74 | 92.2% | Weak baseline after costs |
+| Buy & Hold BTC | ~+167% | ~0.6 | ~77% | Strong benchmark, high drawdown |
+| Buy & Hold ETH | ~+210% | ~0.6 | ~81% | Strong benchmark, high drawdown |
+| LightGBM BTC | Negative | < 0 | > 80% | Weak after costs |
+| LightGBM ETH | Negative | < 0 | > 80% | Weak after costs |
 
-The baseline results are intentionally conservative and net of costs. The current outcome is:
+### Deep learning results
 
-- Buy & Hold remains a strong baseline over the selected period.
-- Simple rule-based strategies underperform heavily.
-- LightGBM with current V1 basic features does not find a robust edge.
-- This validates the need for stronger feature engineering, sequence models and careful walk-forward evaluation.
+| Model | AUC | Sharpe | Interpretation |
+|---|---:|---:|---|
+| LSTM | 0.5807 | -1.77 | Detects weak directional signal, not profitable after costs |
+| Transformer | 0.5468 | -1.95 | Weaker signal, not profitable after costs |
 
-The project values methodological honesty over inflated backtest claims.
+The key result is that **OHLCV-only H1 features contain a weak statistical signal, but not a robust tradable edge after realistic fees and slippage**.
+
+This is a negative trading result, but a useful research outcome: it shows the value of rigorous validation and motivates the V2 extension toward alternative data and better risk management.
 
 ---
 
 ## Deep learning components
 
-V1-P3 adds two lightweight sequence models:
+V1 includes two lightweight sequence models:
 
 ### LSTM baseline
 
@@ -399,7 +413,9 @@ V1-P3 adds two lightweight sequence models:
 - classification head;
 - AdamW optimizer;
 - cosine learning-rate schedule;
-- PyTorch Lightning module.
+- PyTorch Lightning module;
+- MLflow logging;
+- prediction parquet export for backtesting.
 
 ### Temporal Transformer
 
@@ -408,7 +424,9 @@ V1-P3 adds two lightweight sequence models:
 - causal upper-triangular attention mask;
 - attention pooling;
 - weighted cross-entropy;
-- AdamW + warmup + cosine decay.
+- AdamW + warmup + cosine decay;
+- MLflow logging;
+- prediction parquet export for backtesting.
 
 The Transformer includes a dedicated causal mask test to ensure future time steps do not affect past predictions.
 
@@ -420,11 +438,14 @@ Current validation status:
 
 - `make lint`: passing;
 - `make type`: passing;
-- `make test`: 193 tests passing;
+- `make test`: 205 tests passing;
 - `make features`: passing;
 - `make audit`: passing;
+- `make report-final`: passing;
 - baseline report: generated;
-- data quality report: generated.
+- final report: generated;
+- data quality report: generated;
+- research report: generated.
 
 The project uses unit tests to validate:
 
@@ -445,21 +466,26 @@ The project uses unit tests to validate:
 - PyTorch datasets;
 - temporal scaling;
 - LSTM forward/training behavior;
-- Transformer causal masking.
+- Transformer causal masking;
+- DL prediction strategy wrapper;
+- ensemble aggregation.
 
 ---
 
 ## Roadmap
 
-### Next: V1-P4 — Final validation and reporting
+### V1 complete
 
-Planned next steps:
+V1 delivers a reproducible research pipeline from raw exchange data to final validation reports.
 
-1. walk-forward production runner;
-2. multi-seed ensemble;
-3. final HTML report;
-4. research report;
-5. README polish and final cleanup.
+### Potential V1.5
+
+Small extensions that would preserve the V1 philosophy:
+
+- probability calibration;
+- decision-threshold tuning;
+- volatility-targeted sizing;
+- funding rate as a single additional external feature.
 
 ### Later: V2 — Research extensions
 

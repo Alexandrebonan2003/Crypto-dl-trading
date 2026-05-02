@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help install lint format type test test-cov clean dataset-demo dataset audit features report-baselines report-final
+.PHONY: help install lint format type test test-cov clean dataset-demo dataset audit features report-baselines report-final train-lstm train-transformer
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*##"}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
@@ -48,3 +48,9 @@ report-baselines: ## Generate baselines comparison HTML report
 
 report-final: ## Generate final V1 HTML report
 	uv run python scripts/generate_final_report.py
+
+train-lstm: ## Train LSTM direction classifier on BTC/USDT feature store (requires GPU)
+	uv run python scripts/train_lstm.py --symbol BTC/USDT
+
+train-transformer: ## Train Transformer direction classifier on BTC/USDT feature store (requires GPU)
+	uv run python scripts/train_transformer.py --symbol BTC/USDT

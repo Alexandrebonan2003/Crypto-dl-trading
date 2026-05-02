@@ -170,7 +170,15 @@ def run_walk_forward(
         return WalkForwardResult()
 
     # Concatenate OOS equity curves (each fold's test period)
-    equity_parts = [fr.backtest_result.equity_curve for fr in fold_results]
+    # Cast numeric columns to Float64 to prevent Int64/Float64 schema mismatch
+    float_cols = ["equity", "cash", "unrealized", "realized"]
+    equity_parts = [
+        fr.backtest_result.equity_curve.with_columns(
+            [pl.col(c).cast(pl.Float64) for c in float_cols
+             if c in fr.backtest_result.equity_curve.columns]
+        )
+        for fr in fold_results
+    ]
     oos_equity = pl.concat(equity_parts, how="diagonal")
 
     metrics_per_fold = [fr.metrics for fr in fold_results]

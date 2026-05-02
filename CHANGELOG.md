@@ -1,5 +1,158 @@
 # CHANGELOG
 
+## [DL-TRAINING] — Entraînement LSTM + Transformer sur BTC/USDT
+
+### Objectif
+Ajouter des résultats DL réels à la V1 avant publication CV : entraîner LSTM et Transformer
+sur le feature store V1, logger les métriques dans MLflow, intégrer les résultats dans le
+rapport final HTML et le research report.
+
+### Fichiers créés/modifiés
+- `src/models/baselines/dl_strategy.py` — `DLDirectionStrategy` : wrapper backtest pour prédictions DL pré-calculées (prob_up parquet → signaux {-1, 0, 1} via seuils long/short)
+- `tests/unit/models/baselines/test_dl_strategy.py` — 5 tests (signaux pré-calculés, ts inconnu, all-long, symétrie seuils, prédictions vides)
+- `scripts/train_lstm.py` — CLI : charge feature store BTC/USDT, split 70/15/15, entraîne `LSTMDirectionClassifier` (n_classes=2, window=48, batch=256, max_epochs=20, patience=5), sauvegarde checkpoint + scaler + prédictions parquet + meta JSON, logge MLflow (experiment `V1_dl_training`)
+- `scripts/train_transformer.py` — idem pour `TemporalTransformer` (d_model=128, n_heads=4, n_layers=4, batch=128, warmup_steps=200)
+- `scripts/generate_final_report.py` — ajout `_load_dl_results()` : charge prédictions parquet, lance backtest sur période test, ajoute section "DL Classification Metrics" dans le rapport HTML
+- `reports/V1_research_report.md` — section 2.5 mise à jour (LSTM + Transformer entraînés), section 3.3 ajout tableau métriques DL réelles, limitation 5 mise à jour
+- `Makefile` — ajout cibles `train-lstm` et `train-transformer`
+
+### Résultats d'entraînement (RTX 4060 Laptop, BTC/USDT, test : 2025-07-15 → 2026-04-30)
+
+| Modèle | Accuracy | AUC (binary) | F1 macro | Epochs | Temps |
+|--------|----------|-------------|----------|--------|-------|
+| LSTM | 0.5548 | 0.5807 | 0.5348 | 6 | 8s |
+| Transformer | 0.5331 | 0.5468 | 0.5313 | 8 | 27s |
+
+### Résultats backtest (net de coûts, test : 2025-07-15 → 2026-04-30)
+| Stratégie | Total Return | Sharpe | Max DD |
+|-----------|-------------|--------|--------|
+| LSTM_BTC | -32% | -1.77 | 35.2% |
+| Transformer_BTC | -38% | -1.95 | 43.8% |
+
+**Conclusion :** AUC ≈ 0.55–0.58 est insuffisant pour couvrir 7.5 bps de frais taker
++ slippage volatility-aware. Les résultats négatifs sont documentés honnêtement.
+
+### Commandes exécutées
+```bash
+uv run python scripts/train_lstm.py           # LSTM entraîné, 8s
+uv run python scripts/train_transformer.py    # Transformer entraîné, 27s
+uv run ruff check --fix scripts/generate_final_report.py   # 0 erreur
+uv run mypy scripts/generate_final_report.py               # 0 erreur
+make lint && make type && make test                         # 205/205, 0 erreur
+make report-final                                           # reports/V1_final_report.html ✓
+```
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur (52 fichiers) ✓ | `pytest` : 205/205 passed ✓
+- `make report-final` : rapport mis à jour avec résultats DL ✓
+
+---
+
+## [TASK-V1-30] — Ensemble multi-seed simple
+
+### Fichiers créés
+- `src/models/ensemble.py` — `EnsembleClassifier` : soft-voting over multiple model instances (mean/median/vote aggregation), `predict_proba()`, `predict()`, `save()`, `load_config()`
+- `tests/unit/models/test_ensemble.py` — 7 tests (mean aggregation, median aggregation, vote sums to 1, members diverge, predict returns class indices, empty models raises, save/load config)
+
+### Commandes exécutées
+```bash
+uv run ruff check src/models/ensemble.py tests/unit/models/test_ensemble.py   # 0 erreur
+uv run mypy src/models/ensemble.py                                             # 0 erreur
+uv run pytest tests/unit/models/test_ensemble.py -v                           # 7/7 passed
+make lint && make type && make test                                            # 200/200, 0 erreur
+```
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur ✓ | `pytest` : 7/7 passed ✓
+
+---
+
+## [TASK-V1-31] — Rapport final HTML
+
+### Fichiers créés/modifiés
+- `scripts/generate_final_report.py` — orchestrateur : BH + Donchian + MACross + RSI + LGBM (70/30 split) sur BTC/USDT + ETH/USDT ; walk-forward BH+LGBM 5 folds ; HTML autocontenu avec Plotly (equity curves, drawdown, summary table, walk-forward table, methodology notes)
+- `src/validation/walk_forward.py` — bugfix : cast colonnes equity/cash/unrealized/realized en Float64 avant concat OOS (polars Int64/Float64 schema mismatch lors de folds sans trades)
+- `reports/V1_final_report.html` — rapport généré ✓
+
+### Commandes exécutées
+```bash
+uv run ruff check scripts/generate_final_report.py   # 0 erreur
+uv run mypy scripts/generate_final_report.py          # 0 erreur
+make report-final                                      # reports/V1_final_report.html ✓
+make lint && make type && make test                    # 200/200, 0 erreur
+```
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur (51 fichiers) ✓ | `make report-final` : ✓
+
+---
+
+## [TASK-V1-32] — Research report
+
+### Fichiers créés
+- `reports/V1_research_report.md` — rapport de recherche complet : Research Question, Methodology (dataset, features, labeling, validation, models, costs), Results (full-period table, walk-forward summary, classification metrics), Analysis (what worked / didn't, feature importance), Limitations (6 points), Next Steps V2
+
+### Résultat
+- Document rédigé honnêtement : résultats négatifs LightGBM documentés explicitement ✓
+
+---
+
+## [TASK-V1-33] — README professionnel et nettoyage
+
+### Fichiers modifiés
+- `README.md` — README complet et professionnel : Key Features, Results table, Architecture diagram, Quickstart (demo + full pipeline), Make targets, Tech Stack, Project Status V1 complete, Limitations & Honest Assessment, Disclaimer
+- `tests/unit/models/test_ensemble.py` — fix import sort (ruff I001)
+
+### Commandes exécutées
+```bash
+make lint && make type && make test   # 200/200, 0 erreur, 51 fichiers ✓
+make features                          # 2 × 46711 rows, 43 features ✓
+make audit                             # 0 violations ✓
+make report-final                      # reports/V1_final_report.html ✓
+```
+
+### Résultat
+- `make lint` : 0 erreur ✓ | `make type` : 0 erreur (51 fichiers) ✓
+- `make test` : 200/200 passed ✓
+- `make features` : ✓ | `make audit` : 0 violations ✓
+- `make report-final` : ✓
+
+---
+
+## ✅ GATE V1-P4 VALIDÉE — V1 COMPLÈTE
+
+| Critère | Statut |
+|---------|--------|
+| Walk-forward 5+ folds BTC + ETH (BH + LGBM) | ✓ TASK-V1-29 |
+| Ensemble multi-seed (mean/median/vote, save/load) | ✓ TASK-V1-30 |
+| Rapport final HTML (equity curves, drawdown, WF table) | ✓ TASK-V1-31 |
+| Research report avec résultats honnêtes | ✓ TASK-V1-32 |
+| README professionnel reproductible | ✓ TASK-V1-33 |
+| `make lint && make type && make test` : 200/200 | ✓ |
+| `make features` : 2 × 46 711 rows, 43 features | ✓ |
+| `make audit` : 0 violations | ✓ |
+| `make report-final` : HTML généré | ✓ |
+| Audit leakage : 0 violation sur feature store BTC+ETH | ✓ |
+
+### Résultats clés V1
+
+| Stratégie | Total Return | Sharpe | Max DD | Verdict |
+|-----------|-------------|--------|--------|---------|
+| BH_BTC | +167% | 0.61 | 77% | Baseline forte |
+| BH_ETH | +210% | 0.66 | 81% | Baseline forte |
+| LGBM_BTC | Négatif | < 0 | > 90% | Insuffisant net de coûts |
+| LGBM_ETH | Négatif | < 0 | > 90% | Insuffisant net de coûts |
+
+**Conclusion V1 :** Les features OHLCV-only H1 ne génèrent pas de rendements
+positifs nets de coûts réalistes. Résultat honnête, documenté dans le research report.
+La valeur V1 est dans l'infrastructure : pipeline reproductible, anti-leakage,
+backtest réaliste, modèles DL validés architecturalement.
+
+### Prochaine étape
+V2 — Extension vers données alternatives (funding rate, on-chain, macro, sentiment)
+
+---
+
 ## [TASK-V1-22] — Features momentum multi-échelles
 
 ### Fichiers créés/modifiés
