@@ -120,6 +120,14 @@ class FeatureStoreBuilder:
         logger.info(f"Building feature store{' for ' + label if label else ''} ({len(df)} bars)")
         families = self._config.families
 
+        # V1 feature builders require a 'ts' column; inject one from 'date' for D1 data
+        _injected_ts = False
+        if "ts" not in df.columns and "date" in df.columns:
+            df = df.with_columns(
+                pl.col("date").cast(pl.Datetime("us", "UTC")).alias("ts")
+            )
+            _injected_ts = True
+
         # Simple single-df families
         for family in families:
             if family in _FAMILY_BUILDERS_V1:

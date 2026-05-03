@@ -143,6 +143,11 @@ def _align_ts_to_d1(
         strategy="backward",
     ).drop("_ts_midnight")
 
+    # Drop the right-side 'ts' key if it leaked into the result (happens when
+    # the left DataFrame already contains a 'ts' column from D1 injection).
+    if "ts_right" in aligned.columns:
+        aligned = aligned.drop("ts_right")
+
     return aligned
 
 

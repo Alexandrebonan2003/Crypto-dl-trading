@@ -36,7 +36,7 @@ setup_logging()
 # Constants
 # ---------------------------------------------------------------------------
 
-_SYMBOLS = ["BTC/USDT", "ETH/USDT"]
+_SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "AVAX/USDT"]
 _INITIAL_CASH = 10_000.0
 _OUTPUT_PATH = PATHS.REPORTS / "V2_p0_baselines.html"
 
@@ -238,7 +238,11 @@ def _compute_metrics(ec: pl.DataFrame) -> dict:
 
     days = n
     years = days / 365.25
-    cagr = (float(equities[-1] / equities[0]) ** (1.0 / max(years, 0.01)) - 1.0) * 100.0
+    if equities[-1] <= 0 or equities[0] <= 0:
+        cagr = -100.0
+    else:
+        raw = (float(equities[-1] / equities[0]) ** (1.0 / max(years, 0.01)) - 1.0) * 100.0
+        cagr = float(raw) if not isinstance(raw, complex) else -100.0
 
     return {
         "total_return": round(total_return, 1),

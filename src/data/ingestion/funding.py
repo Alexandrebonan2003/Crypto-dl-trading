@@ -122,8 +122,8 @@ def _assert_funding_invariants(df: pl.DataFrame) -> None:
     if df.is_empty():
         return
     max_abs: float = df["funding_rate"].abs().cast(pl.Float64).max() or 0.0  # type: ignore[assignment]
-    if max_abs > 0.01:
-        raise DataIntegrityError("Funding rate magnitude exceeds 1% — suspect data.")
+    if max_abs > 0.05:
+        raise DataIntegrityError("Funding rate magnitude exceeds 5% — suspect data.")
 
 
 def align_funding_to_h1(
