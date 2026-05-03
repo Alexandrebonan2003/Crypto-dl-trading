@@ -1,4 +1,9 @@
-"""Feature store orchestrateur — builds and saves the full feature store."""
+"""Feature store orchestrateur — builds and saves the full feature store.
+
+Supports both V1 families (momentum, volatility, volume) and V2 families
+(regime, calendar, derivatives, cross_asset).  Extra-data families are optional:
+if the required data source is not provided the family is silently skipped.
+"""
 
 from __future__ import annotations
 
@@ -17,6 +22,24 @@ from src.features.audit import LeakageReport, audit_time_monotonicity
 from src.features.momentum import compute_momentum_features
 from src.features.volatility import compute_volatility_features
 from src.features.volume import compute_volume_features
+
+# V2 families imported lazily to avoid hard dependency when running V1-only
+_V2_IMPORTS_OK = False
+
+
+def _try_import_v2() -> bool:
+    global _V2_IMPORTS_OK  # noqa: PLW0603
+    if _V2_IMPORTS_OK:
+        return True
+    try:
+        from src.features.calendar import compute_calendar_features  # noqa: F401
+        from src.features.cross_asset import compute_cross_asset_features  # noqa: F401
+        from src.features.derivatives import compute_derivatives_features  # noqa: F401
+        from src.features.regime import compute_regime_features  # noqa: F401
+        _V2_IMPORTS_OK = True
+    except ImportError:
+        pass
+    return _V2_IMPORTS_OK
 
 
 @dataclass
@@ -49,7 +72,7 @@ class FeaturePipelineConfig:
         )
 
 
-_FAMILY_BUILDERS = {
+_FAMILY_BUILDERS_V1 = {
     "momentum": compute_momentum_features,
     "volatility": compute_volatility_features,
     "volume": compute_volume_features,
@@ -59,37 +82,66 @@ _FAMILY_BUILDERS = {
 class FeatureStoreBuilder:
     """Builds and saves the feature store for a given symbol.
 
+    For V2 families (regime, calendar, derivatives, cross_asset) provide the
+    optional data sources at construction time.
+
     Args:
         config: Feature pipeline configuration.
+        df_derivatives: Mapping ``{metric: DataFrame}`` with funding/OI/LSR data.
+        df_macro: Mapping ``{name: DataFrame}`` with DXY / VIX / TNX macro data.
+        df_all_assets: Mapping ``{symbol: DataFrame}`` for cross-asset features.
+        calendar: Pre-loaded CalendarEvents (loaded from default YAML if None).
     """
 
-    def __init__(self, config: FeaturePipelineConfig | None = None) -> None:
+    def __init__(
+        self,
+        config: FeaturePipelineConfig | None = None,
+        df_derivatives: dict[str, pl.DataFrame] | None = None,
+        df_macro: dict[str, pl.DataFrame] | None = None,
+        df_all_assets: dict[str, pl.DataFrame] | None = None,
+        calendar: object | None = None,
+    ) -> None:
         self._config = config or FeaturePipelineConfig()
+        self._df_derivatives = df_derivatives or {}
+        self._df_macro = df_macro or {}
+        self._df_all_assets = df_all_assets or {}
+        self._calendar = calendar  # CalendarEvents | None
 
     def build_from_df(self, df: pl.DataFrame, label: str = "") -> pl.DataFrame:
         """Build feature store from a pre-loaded OHLCV DataFrame.
 
         Args:
-            df: OHLCV DataFrame (ts, open, high, low, close, volume).
+            df: OHLCV DataFrame (date, open, high, low, close, volume).
             label: Optional label for log messages.
 
         Returns:
             DataFrame with all feature columns and schema_version appended.
         """
         logger.info(f"Building feature store{' for ' + label if label else ''} ({len(df)} bars)")
-        for family in self._config.families:
-            builder_fn = _FAMILY_BUILDERS.get(family)
-            if builder_fn is None:
+        families = self._config.families
+
+        # Simple single-df families
+        for family in families:
+            if family in _FAMILY_BUILDERS_V1:
+                logger.debug(f"Computing {family} features")
+                df = _FAMILY_BUILDERS_V1[family](df)
+            elif family == "regime":
+                df = self._apply_regime(df)
+            elif family == "calendar":
+                df = self._apply_calendar(df)
+            elif family == "derivatives":
+                df = self._apply_derivatives(df)
+            elif family == "cross_asset":
+                df = self._apply_cross_asset(df, label)
+            else:
                 logger.warning(f"Unknown feature family: {family!r}, skipping")
-                continue
-            logger.debug(f"Computing {family} features")
-            df = builder_fn(df)
 
         df = df.with_columns(
             pl.lit(self._config.schema_version).alias("schema_version"),
         )
 
-        report: LeakageReport = audit_time_monotonicity(df)
+        ts_col = "ts" if "ts" in df.columns else "date"
+        report: LeakageReport = audit_time_monotonicity(df, ts_col=ts_col)
         if report.has_violations:
             violations = [c.details for c in report.checks if not c.passed]
             raise ValueError(f"Leakage audit failed after build: {violations}")
@@ -144,3 +196,85 @@ class FeatureStoreBuilder:
             List of family names.
         """
         return list(self._config.families)
+
+    # ------------------------------------------------------------------
+    # Private helpers for V2 families
+    # ------------------------------------------------------------------
+
+    def _apply_regime(self, df: pl.DataFrame) -> pl.DataFrame:
+        if not _try_import_v2():
+            logger.warning("V2 features not available; skipping regime")
+            return df
+        from src.features.regime import compute_regime_features
+        logger.debug("Computing regime features")
+        return compute_regime_features(df)
+
+    def _apply_calendar(self, df: pl.DataFrame) -> pl.DataFrame:
+        if not _try_import_v2():
+            logger.warning("V2 features not available; skipping calendar")
+            return df
+        from src.data.ingestion.calendar import CalendarEvents, load_calendar_events
+        from src.features.calendar import compute_calendar_features
+        logger.debug("Computing calendar features")
+        cal: CalendarEvents = (
+            self._calendar if isinstance(self._calendar, CalendarEvents)  # type: ignore[arg-type]
+            else load_calendar_events()
+        )
+        return compute_calendar_features(df, cal)
+
+    def _apply_derivatives(self, df: pl.DataFrame) -> pl.DataFrame:
+        if not _try_import_v2():
+            logger.warning("V2 features not available; skipping derivatives")
+            return df
+        if not self._df_derivatives:
+            logger.info("No derivatives data provided; skipping derivatives family")
+            return df
+        from src.features.derivatives import compute_derivatives_features
+        logger.debug("Computing derivatives features")
+        return compute_derivatives_features(
+            df,
+            df_funding=self._df_derivatives.get("funding"),
+            df_oi=self._df_derivatives.get("oi"),
+            df_lsr=self._df_derivatives.get("lsr"),
+        )
+
+    def _apply_cross_asset(self, df: pl.DataFrame, label: str) -> pl.DataFrame:
+        if not _try_import_v2():
+            logger.warning("V2 features not available; skipping cross_asset")
+            return df
+        if not self._df_all_assets:
+            logger.info("No multi-asset data provided; skipping cross_asset family")
+            return df
+        from src.features.cross_asset import compute_cross_asset_features
+        logger.debug("Computing cross-asset features")
+        results = compute_cross_asset_features(
+            self._df_all_assets,
+            df_macro=self._df_macro if self._df_macro else None,
+        )
+        # Find which symbol this df corresponds to
+        sym = _infer_symbol(label, self._df_all_assets)
+        if sym and sym in results:
+            # Merge cross-asset columns onto df (keep original columns, add new ones)
+            cross_cols = [
+                c for c in results[sym].columns
+                if c not in df.columns
+            ]
+            if cross_cols:
+                df = pl.concat([df, results[sym].select(cross_cols)], how="horizontal")
+        return df
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _infer_symbol(label: str, assets: dict[str, pl.DataFrame]) -> str | None:
+    """Try to infer which asset key from the label string."""
+    for sym in assets:
+        if sym.lower().replace("/", "_") in label.lower().replace("/", "_"):
+            return sym
+        base = sym.split("/")[0].lower()
+        if base in label.lower():
+            return sym
+    return None

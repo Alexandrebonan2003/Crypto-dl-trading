@@ -78,6 +78,61 @@ def test_builder_causal_no_violations() -> None:
     assert len(result) == 100
 
 
+def test_feature_pipeline_config_from_v2_yaml() -> None:
+    """V2 config YAML can be loaded and contains 7 families."""
+    yaml_path = Path(__file__).parents[3] / "configs" / "datasets" / "feature_store_v2.yaml"
+    if not yaml_path.exists():
+        pytest.skip("feature_store_v2.yaml not found")
+    config = FeaturePipelineConfig.from_yaml(yaml_path)
+    assert config.schema_version == "v2"
+    v2_families = {"momentum", "volatility", "volume", "regime", "calendar",
+                   "derivatives", "cross_asset"}
+    assert set(config.families) == v2_families
+
+
+def test_builder_v2_regime_family() -> None:
+    """V2 config with regime family produces regime columns."""
+    from datetime import date, timedelta
+    start = date(2022, 1, 1)
+    n = 300
+    prices = [40_000.0 + i * 50 for i in range(n)]
+    df = pl.DataFrame({
+        "date": pl.Series([start + timedelta(days=i) for i in range(n)], dtype=pl.Date),
+        "open": pl.Series([p - 50.0 for p in prices], dtype=pl.Float64),
+        "high": pl.Series([p + 200.0 for p in prices], dtype=pl.Float64),
+        "low": pl.Series([p - 200.0 for p in prices], dtype=pl.Float64),
+        "close": pl.Series(prices, dtype=pl.Float64),
+        "volume": pl.Series([1_000.0] * n, dtype=pl.Float64),
+    })
+    config = FeaturePipelineConfig(schema_version="v2", families=["regime"])
+    builder = FeatureStoreBuilder(config=config)
+    result = builder.build_from_df(df)
+    assert "adx_14" in result.columns
+    assert "regime_label" in result.columns
+    assert result["schema_version"][0] == "v2"
+
+
+def test_builder_v2_calendar_family() -> None:
+    """V2 config with calendar family produces calendar columns."""
+    from datetime import date, timedelta
+    start = date(2024, 1, 1)
+    n = 60
+    prices = [40_000.0 + i * 10 for i in range(n)]
+    df = pl.DataFrame({
+        "date": pl.Series([start + timedelta(days=i) for i in range(n)], dtype=pl.Date),
+        "open": pl.Series([p - 50.0 for p in prices], dtype=pl.Float64),
+        "high": pl.Series([p + 200.0 for p in prices], dtype=pl.Float64),
+        "low": pl.Series([p - 200.0 for p in prices], dtype=pl.Float64),
+        "close": pl.Series(prices, dtype=pl.Float64),
+        "volume": pl.Series([1_000.0] * n, dtype=pl.Float64),
+    })
+    config = FeaturePipelineConfig(schema_version="v2", families=["calendar"])
+    builder = FeatureStoreBuilder(config=config)
+    result = builder.build_from_df(df)
+    assert "day_of_week_sin" in result.columns
+    assert "days_to_next_fomc" in result.columns
+
+
 def test_builder_save(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """save() writes a parquet file at the expected path."""
     from src.config import paths as paths_module

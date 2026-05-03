@@ -1,0 +1,26 @@
+schema_version: v2
+
+# Enabled feature families (order matters)
+families:
+  - momentum
+  - volatility
+  - volume
+  - regime
+  - calendar
+  - derivatives
+  - cross_asset
+
+assets:
+  - BTC/USDT
+  - ETH/USDT
+  - SOL/USDT
+  - BNB/USDT
+  - AVAX/USDT
+
+timeframe: 1d
+
+# V2 momentum horizons (in D1 bars: 1d, 7d, 14d, 30d, 90d)
+momentum_horizons: [1, 7, 14, 30, 90]
+
+# Correlation windows for cross-asset features
+corr_windows: [30, 90]

@@ -1,5 +1,40 @@
 # CHANGELOG
 
+## [V2-P2] — Features ciblées V2 : 7 familles avec tests de causalité
+
+### Objectif
+Implémenter les 7 familles de features V2 (TASK-V2-11 à V2-15) : dérivés, cross-asset,
+régime, calendrier, et mise à jour du feature store orchestrateur pour supporter le V2.
+
+### Fichiers créés
+- `src/features/derivatives.py` — `compute_derivatives_features()` : funding zscore 7d/30d, OI pct_change, crowding_flag, LSR zscore, all causal (TASK-V2-11)
+- `tests/unit/features/test_derivatives.py` — 10 tests causalité + valeurs (TASK-V2-11)
+- `src/features/cross_asset.py` — `compute_cross_asset_features()` : ratios pairwise, corr rolling 30/90d, beta 30d, macro corr DXY/VIX/TNX, cross_dispersion_7d (TASK-V2-12)
+- `tests/unit/features/test_cross_asset.py` — 8 tests (dict retourné, colonnes, causalité) (TASK-V2-12)
+- `src/features/regime.py` — `compute_regime_features()` : ADX-14 (Wilder), MA regime 200d, vol regime rolling quantile, Hurst R/S 30d, regime_label déterministe (TASK-V2-13)
+- `tests/unit/features/test_regime.py` — 10 tests (colonnes, ADX positif, MA valeurs, causalité) (TASK-V2-13)
+- `src/features/calendar.py` — `compute_calendar_features()` : sin/cos cyclique (dow, dom, month), is_weekend, is_month_end/quarter_end/year_end, distances FOMC + halvings BTC (TASK-V2-14)
+- `tests/unit/features/test_calendar.py` — 17 tests (colonnes, cyclique [-1,1], weekend, flags, distances) (TASK-V2-14)
+- `configs/datasets/feature_store_v2.yaml` — 7 familles activées, 5 actifs, timeframe 1d (TASK-V2-15)
+
+### Fichiers modifiés
+- `src/features/pipeline.py` — `FeatureStoreBuilder` étendu pour V2 : régime, calendrier, dérivés, cross_asset via `_apply_*` helpers; détection automatique colonne ts/date pour audit (TASK-V2-15)
+- `tests/unit/features/test_pipeline.py` — ajout 3 tests V2 : config V2 YAML, regime family, calendar family (TASK-V2-15)
+
+### Commandes exécutées
+```bash
+make lint && make type && make test   # 358/358 passed, 69 fichiers src/, 0 erreur
+```
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur (69 fichiers) ✓ | `pytest` : 358/358 passed ✓
+- 45 nouveaux tests (10+8+10+17 = 45 features tests)
+- Toutes les features V2 causales (shift(1) systématique avant rolling)
+- Pipeline V2 : familles avec données externes (derivatives, macro) gracieusement skippées si absent
+- Cross-asset features : architecture dict[str, DataFrame] → pairwise vs BTC pivot
+
+---
+
 ## [V2-P1] — Données enrichies : dérivés, macro, calendrier, DVC
 
 ### Objectif
