@@ -1,5 +1,45 @@
 # CHANGELOG
 
+## [V2-P1] — Données enrichies : dérivés, macro, calendrier, DVC
+
+### Objectif
+Ingestion des données enrichies V2 : Open Interest + Long/Short Ratio (Binance fapi),
+macro (DXY/TNX/VIX via yfinance), événements calendrier (FOMC/halvings/upgrades ETH),
+pipeline DVC reproductible.
+
+### Fichiers créés
+- `src/data/ingestion/derivatives.py` — `BinanceDerivativesFetcher` (OI + LSR), `align_derivatives_to_d1()` (TASK-V2-07)
+- `scripts/fetch_derivatives.py` — CLI fetch OI + LSR 5 actifs (TASK-V2-07)
+- `tests/unit/data/ingestion/test_derivatives.py` — 15 tests (TASK-V2-07)
+- `src/data/ingestion/macro.py` — `MacroFetcher` (DXY/TNX/VIX yfinance), `align_macro_to_d1()` (TASK-V2-08)
+- `scripts/fetch_macro.py` — CLI fetch macro (TASK-V2-08)
+- `tests/unit/data/ingestion/test_macro.py` — 8 tests (TASK-V2-08)
+- `src/data/ingestion/calendar.py` — `CalendarEvents`, `load_calendar_events()` (TASK-V2-09)
+- `data/external/calendar.yaml` — FOMC 2021→2026, halvings BTC, upgrades ETH (TASK-V2-09)
+- `tests/unit/data/ingestion/test_calendar.py` — 7 tests (TASK-V2-09)
+- `dvc.yaml` — 6 stages : fetch_ohlcv_multi, resample_d1, fetch_derivatives, fetch_macro, build_features_v2, audit_v2 (TASK-V2-10)
+- `params.yaml` — paramètres centralisés fetch/resample/derivatives/macro/labels_d1/features_v2 (TASK-V2-10)
+- `scripts/resample_to_d1.py` — CLI resample H1 → D1 (TASK-V2-10)
+
+### Fichiers modifiés
+- `pyproject.toml` — ajout yfinance>=1.3.0 (core dep), dvc (dev dep), override mypy yfinance
+- `Makefile` — ajout cibles `fetch-derivatives`, `fetch-macro`, `resample-d1`, `dataset-v2`
+
+### Commandes exécutées
+```bash
+make lint && make type && make test   # 310/310 passed, 65 fichiers src/, 0 erreur
+```
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur (65 fichiers) ✓ | `pytest` : 310/310 passed ✓
+- 30 nouveaux tests (15 derivatives + 8 macro + 7 calendar)
+- DVC pipeline défini, reproductible via `dvc repro`
+- Ingestion dérivés : mocked httpx, pagination, invariants OI et LSR
+- Macro : ffill weekend/holiday avec age tracking, max 4 jours
+- Calendrier : FOMC 2021→2026, halvings BTC ×3, upgrades ETH ×4
+
+---
+
 ## [V2-P0] — D1 Reformulation + Extended Cost Model + D1 Baselines
 
 ### Objectif

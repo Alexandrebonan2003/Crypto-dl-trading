@@ -1,0 +1,53 @@
+# V2 pipeline parameters — consumed by dvc.yaml stages and scripts.
+
+fetch:
+  symbols:
+    - "BTC/USDT"
+    - "ETH/USDT"
+    - "SOL/USDT"
+    - "BNB/USDT"
+    - "AVAX/USDT"
+  market_types:
+    - spot
+    # perp ingestion handled separately via fetch_derivatives.py
+  timeframes:
+    - "1h"
+  start_date: "2021-01-01"
+  exchange: binance
+
+resample:
+  source_timeframe: "1h"
+  target_timeframe: "1d"
+  timezone: UTC
+  drop_partial_trailing_day: true
+
+derivatives:
+  period: "1d"
+  start_date: "2021-01-01"
+
+macro:
+  tickers:
+    DXY: "DX-Y.NYB"
+    TNX: "^TNX"
+    VIX: "^VIX"
+  max_ffill_days: 4
+
+labels_d1:
+  horizons_bars:
+    - 5
+    - 10
+  tp_atr_mult: 2.5
+  sl_atr_mult: 1.5
+  cost_floor_bps: 60.0
+
+features_v2:
+  schema_version: v2
+  enabled_families:
+    - momentum
+    - volatility
+    - volume
+    - derivatives
+    - cross_asset
+    - regime
+    - calendar
+  audit_after_build: true

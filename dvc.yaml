@@ -1,0 +1,90 @@
+# DVC pipeline — V2 data reproduction
+# Run: dvc repro
+# Each stage is idempotent and cache-enabled.
+
+stages:
+  fetch_ohlcv_multi:
+    cmd: >
+      uv run python scripts/fetch_ohlcv.py
+      --symbol BTC/USDT,ETH/USDT,SOL/USDT,BNB/USDT,AVAX/USDT
+      --timeframe 1h
+      --since ${fetch.start_date}
+      --exchange ${fetch.exchange}
+    deps:
+      - scripts/fetch_ohlcv.py
+      - src/data/ingestion/ccxt_ohlcv.py
+    params:
+      - fetch.symbols
+      - fetch.start_date
+      - fetch.exchange
+    outs:
+      - data/raw/binance:
+          cache: true
+          persist: true
+
+  resample_d1:
+    cmd: uv run python scripts/resample_to_d1.py
+    deps:
+      - scripts/resample_to_d1.py
+      - src/data/resample.py
+      - data/raw/binance
+    params:
+      - resample
+    outs:
+      - data/processed/ohlcv_d1:
+          cache: true
+          persist: true
+
+  fetch_derivatives:
+    cmd: >
+      uv run python scripts/fetch_derivatives.py
+      --since ${derivatives.start_date}
+    deps:
+      - scripts/fetch_derivatives.py
+      - src/data/ingestion/derivatives.py
+    params:
+      - derivatives
+    outs:
+      - data/raw/derivatives:
+          cache: true
+          persist: true
+
+  fetch_macro:
+    cmd: uv run python scripts/fetch_macro.py
+    deps:
+      - scripts/fetch_macro.py
+      - src/data/ingestion/macro.py
+    params:
+      - macro
+    outs:
+      - data/raw/macro:
+          cache: true
+          persist: true
+
+  build_features_v2:
+    cmd: uv run python scripts/build_features.py
+    deps:
+      - scripts/build_features.py
+      - src/features/pipeline.py
+      - src/features/momentum.py
+      - src/features/volatility.py
+      - src/features/volume.py
+      - data/raw/binance
+      - data/raw/derivatives
+      - data/raw/macro
+      - configs/datasets/feature_store_v1.yaml
+    params:
+      - features_v2.enabled_families
+    outs:
+      - data/processed/feature_store:
+          cache: true
+          persist: true
+
+  audit_v2:
+    cmd: uv run python -m src.features.audit
+    deps:
+      - src/features/audit.py
+      - data/processed/feature_store
+    metrics:
+      - reports/audit/audit_report.json:
+          cache: false

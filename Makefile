@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help install lint format type test test-cov clean dataset-demo dataset audit features report-baselines report-final train-lstm train-transformer fetch-funding report-v1-5 report-v2-p0
+.PHONY: help install lint format type test test-cov clean dataset-demo dataset audit features report-baselines report-final train-lstm train-transformer fetch-funding report-v1-5 report-v2-p0 fetch-derivatives fetch-macro resample-d1 dataset-v2
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*##"}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
@@ -63,3 +63,18 @@ report-v1-5: ## Generate V1.5 HTML report (calibration, thresholds, vol sizing, 
 
 report-v2-p0: ## Generate V2-P0 D1 baselines HTML report
 	uv run python scripts/generate_v2_p0_report.py
+
+fetch-derivatives: ## Fetch OI + LSR from Binance fapi for V2 assets
+	uv run python scripts/fetch_derivatives.py
+
+fetch-macro: ## Fetch DXY, TNX, VIX via yfinance
+	uv run python scripts/fetch_macro.py
+
+resample-d1: ## Resample H1 OHLCV to D1 in data/processed/ohlcv_d1/
+	uv run python scripts/resample_to_d1.py
+
+dataset-v2: ## Full V2 dataset pipeline (5 assets + derivatives + macro + D1 resample)
+	uv run python scripts/fetch_ohlcv.py --symbol BTC/USDT,ETH/USDT,SOL/USDT,BNB/USDT,AVAX/USDT --timeframe 1h --since 2021-01-01 --exchange binance
+	uv run python scripts/resample_to_d1.py
+	uv run python scripts/fetch_derivatives.py
+	uv run python scripts/fetch_macro.py
