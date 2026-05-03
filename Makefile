@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help install lint format type test test-cov clean dataset-demo dataset audit features report-baselines report-final train-lstm train-transformer
+.PHONY: help install lint format type test test-cov clean dataset-demo dataset audit features report-baselines report-final train-lstm train-transformer fetch-funding report-v1-5
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*##"}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
@@ -54,3 +54,9 @@ train-lstm: ## Train LSTM direction classifier on BTC/USDT feature store (requir
 
 train-transformer: ## Train Transformer direction classifier on BTC/USDT feature store (requires GPU)
 	uv run python scripts/train_transformer.py --symbol BTC/USDT
+
+fetch-funding: ## Fetch BTC+ETH funding rate history from Binance futures (public)
+	uv run python scripts/fetch_funding.py
+
+report-v1-5: ## Generate V1.5 HTML report (calibration, thresholds, vol sizing, funding)
+	uv run python scripts/generate_v1_5_report.py

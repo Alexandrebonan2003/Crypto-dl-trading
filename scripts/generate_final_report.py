@@ -253,6 +253,43 @@ def _fmt(val: float, pct: bool = False) -> str:
     return f"{val:.1%}" if pct else f"{val:.2f}"
 
 
+def _strategy_group(name: str) -> str:
+    """Classify a strategy name into 'bh', 'rules', or 'ml'."""
+    if name.startswith("BH_"):
+        return "bh"
+    if any(name.startswith(p) for p in ("Donchian_", "MACross_", "RSI_")):
+        return "rules"
+    return "ml"
+
+
+def _make_traces(
+    results: dict[str, BacktestResult],
+    group: str | None = None,
+) -> tuple[list[dict], list[dict]]:
+    """Return (equity_traces, dd_traces) optionally filtered to a group."""
+    eq_traces: list[dict] = []
+    dd_traces: list[dict] = []
+    for name, result in results.items():
+        if group is not None and _strategy_group(name) != group:
+            continue
+        ec = result.equity_curve
+        ts_list = [str(t) for t in ec["ts"].to_list()]
+        eq = ec["equity"].to_numpy()
+        if len(eq) == 0:
+            continue
+        norm_eq = (eq / eq[0] * 100).tolist()
+        eq_traces.append({"x": ts_list, "y": norm_eq, "type": "scatter",
+                          "mode": "lines", "name": name})
+        peak = eq[0]
+        dd_series: list[float] = []
+        for val in eq:
+            peak = max(peak, val)
+            dd_series.append(-(peak - val) / peak * 100 if peak > 0 else 0.0)
+        dd_traces.append({"x": ts_list, "y": dd_series, "type": "scatter",
+                          "mode": "lines", "fill": "tozeroy", "name": name})
+    return eq_traces, dd_traces
+
+
 def _build_html(
     results: dict[str, BacktestResult],
     wf_rows: list[dict],
@@ -283,25 +320,11 @@ def _build_html(
             "Trades": str(r.n_trades),
         })
 
-    # Equity + drawdown traces
-    equity_traces = []
-    dd_traces = []
-    for name, result in results.items():
-        ec = result.equity_curve
-        ts_list = [str(t) for t in ec["ts"].to_list()]
-        eq = ec["equity"].to_numpy()
-        if len(eq) == 0:
-            continue
-        norm_eq = (eq / eq[0] * 100).tolist()
-        equity_traces.append({"x": ts_list, "y": norm_eq, "type": "scatter",
-                              "mode": "lines", "name": name})
-        peak = eq[0]
-        dd_series: list[float] = []
-        for val in eq:
-            peak = max(peak, val)
-            dd_series.append(-(peak - val) / peak * 100 if peak > 0 else 0.0)
-        dd_traces.append({"x": ts_list, "y": dd_series, "type": "scatter",
-                         "mode": "lines", "fill": "tozeroy", "name": name})
+    # Build traces per group
+    eq_all, dd_all = _make_traces(results)
+    eq_bh,  dd_bh  = _make_traces(results, "bh")
+    eq_rules, dd_rules = _make_traces(results, "rules")
+    eq_ml,  dd_ml  = _make_traces(results, "ml")
 
     summary_html = _html_table(table_rows)
     wf_html = _html_table(wf_rows) if wf_rows else "<p>Walk-forward not available.</p>"
@@ -324,8 +347,13 @@ def _build_html(
         wf_html=wf_html,
         dl_cl_html=dl_html,
         dl_note=dl_note,
-        equity_traces_json=json.dumps(equity_traces),
-        dd_traces_json=json.dumps(dd_traces),
+        eq_all_json=json.dumps(eq_all),
+        eq_bh_json=json.dumps(eq_bh),
+        eq_rules_json=json.dumps(eq_rules),
+        eq_ml_json=json.dumps(eq_ml),
+        dd_bh_json=json.dumps(dd_bh),
+        dd_rules_json=json.dumps(dd_rules),
+        dd_ml_json=json.dumps(dd_ml),
     )
     out = PATHS.REPORTS / "V1_final_report.html"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -346,6 +374,16 @@ def _html_table(rows: list[dict]) -> str:
     return f"<table><thead><tr>{header_row}</tr></thead><tbody>{body}</tbody></table>"
 
 
+_DD_LAYOUT = (
+    "{{xaxis: {{title: 'Date'}}, yaxis: {{title: 'Drawdown (%)', tickformat: '.0f'}},"
+    " legend: {{orientation: 'h', y: -0.2}}, margin: {{t: 30}}}}"
+)
+
+_EQ_LAYOUT = (
+    "{{xaxis: {{title: 'Date'}}, yaxis: {{title: 'Equity (base 100)'}},"
+    " legend: {{orientation: 'h', y: -0.2}}, margin: {{t: 30}}}}"
+)
+
 _FINAL_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -353,13 +391,18 @@ _FINAL_TEMPLATE = """<!DOCTYPE html>
 <title>V1 Final Report — Crypto DL Trading</title>
 <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
 <style>
-  body {{ font-family: sans-serif; margin: 20px; background: #fafafa; color: #222; }}
+  body {{ font-family: sans-serif; margin: 20px; background: #fafafa; color: #222;
+         max-width: 1400px; }}
   h1, h2, h3 {{ color: #333; }}
+  h3 {{ margin-top: 24px; font-size: 1em; color: #555; }}
   table {{ border-collapse: collapse; width: 100%; margin-bottom: 24px; font-size: 0.9em; }}
   th, td {{ border: 1px solid #ccc; padding: 6px 10px; text-align: right; }}
   th {{ background: #eef; text-align: center; }}
   td:first-child, th:first-child {{ text-align: left; }}
-  .chart {{ width: 100%; height: 420px; margin-bottom: 36px; }}
+  .chart {{ width: 100%; height: 360px; margin-bottom: 20px; }}
+  .chart-lg {{ width: 100%; height: 420px; margin-bottom: 36px; }}
+  .charts-row {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 36px; }}
+  .charts-row .chart {{ margin-bottom: 0; }}
   .note {{ background: #fffbe6; border-left: 4px solid #f90; padding: 10px 16px;
             margin-bottom: 20px; font-size: 0.9em; }}
   .ok {{ color: #080; }} .bad {{ color: #c00; }}
@@ -382,10 +425,34 @@ LGBM and DL strategies are evaluated on their respective test sets (last 15%).</
 {table_html}
 
 <h2>2. Equity Curves (normalised to 100)</h2>
-<div id="equity-chart" class="chart"></div>
+<h3>All strategies</h3>
+<div id="eq-all" class="chart-lg"></div>
+<div class="charts-row">
+  <div>
+    <h3>Buy &amp; Hold</h3>
+    <div id="eq-bh" class="chart"></div>
+  </div>
+  <div>
+    <h3>Rule-based (Donchian / MA Cross / RSI)</h3>
+    <div id="eq-rules" class="chart"></div>
+  </div>
+</div>
+<h3>ML / DL (LGBM · LSTM · Transformer) — test set only</h3>
+<div id="eq-ml" class="chart"></div>
 
 <h2>3. Drawdown Underwater</h2>
-<div id="dd-chart" class="chart"></div>
+<div class="charts-row">
+  <div>
+    <h3>Buy &amp; Hold</h3>
+    <div id="dd-bh" class="chart"></div>
+  </div>
+  <div>
+    <h3>Rule-based</h3>
+    <div id="dd-rules" class="chart"></div>
+  </div>
+</div>
+<h3>ML / DL — test set only</h3>
+<div id="dd-ml" class="chart"></div>
 
 <h2>4. Walk-Forward Summary (BH + LGBM, expanding folds)</h2>
 {wf_html}
@@ -412,13 +479,15 @@ LGBM and DL strategies are evaluated on their respective test sets (last 15%).</
 </ul>
 
 <script>
-  Plotly.newPlot('equity-chart', {equity_traces_json},
-    {{title: 'Equity Curves', xaxis: {{title: 'Date'}}, yaxis: {{title: 'Equity (base 100)'}}}},
-    {{responsive: true}});
-  Plotly.newPlot('dd-chart', {dd_traces_json},
-    {{title: 'Drawdown (%)', xaxis: {{title: 'Date'}},
-     yaxis: {{title: 'Drawdown %', autorange: 'reversed'}}}},
-    {{responsive: true}});
+  var eqLayout = """ + _EQ_LAYOUT + """;
+  var ddLayout = """ + _DD_LAYOUT + """;
+  Plotly.newPlot('eq-all',   {eq_all_json},   eqLayout, {{responsive: true}});
+  Plotly.newPlot('eq-bh',    {eq_bh_json},    eqLayout, {{responsive: true}});
+  Plotly.newPlot('eq-rules', {eq_rules_json}, eqLayout, {{responsive: true}});
+  Plotly.newPlot('eq-ml',    {eq_ml_json},    eqLayout, {{responsive: true}});
+  Plotly.newPlot('dd-bh',    {dd_bh_json},    ddLayout, {{responsive: true}});
+  Plotly.newPlot('dd-rules', {dd_rules_json}, ddLayout, {{responsive: true}});
+  Plotly.newPlot('dd-ml',    {dd_ml_json},    ddLayout, {{responsive: true}});
 </script>
 </body>
 </html>

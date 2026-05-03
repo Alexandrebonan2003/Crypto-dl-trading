@@ -1,5 +1,62 @@
 # CHANGELOG
 
+## [V1.5] — Calibration, Threshold Tuning, Vol Sizing, Funding Rate
+
+### Objectif
+Extension pragmatique post-V1 : améliorer la rigueur méthodologique sans briser l'infrastructure V1.
+Quatre composants : calibration de probabilités, réglage du seuil de décision, sizing par volatilité,
+features de funding rate.
+
+### Fichiers créés
+- `src/models/calibration.py` — `IsotonicCalibrator` (fit/transform/calibrate_and_evaluate), `brier_score()`, `expected_calibration_error()`, `reliability_table()`
+- `src/backtest/threshold_search.py` — `ThresholdResult` (dataclass), `search_thresholds()` (grid sur seuils symétriques, tri par Sharpe desc)
+- `src/risk/__init__.py` — package risk
+- `src/risk/vol_sizing.py` — `vol_target_fraction()`, `VolSizedDLStrategy` (position ∝ target_vol/realized_vol, causal)
+- `src/data/ingestion/funding.py` — `BinanceFundingFetcher` (ccxt binanceusdm, tenacity retry), `_assert_funding_invariants()`, `align_funding_to_h1()` (join_asof backward causal)
+- `src/features/funding.py` — `compute_funding_features()` : funding_rate, funding_age_hours, funding_zscore_30d, funding_cumulative_7d, funding_regime
+- `scripts/fetch_funding.py` — CLI fetch BTC+ETH funding depuis Binance futures (public)
+- `scripts/generate_v1_5_report.py` — rapport HTML V1.5 : 4 sections + reliability diagram Plotly
+- `tests/unit/models/test_calibration.py` — 9 tests
+- `tests/unit/backtest/test_threshold_search.py` — 4 tests
+- `tests/unit/risk/__init__.py`, `tests/unit/risk/test_vol_sizing.py` — 7 tests
+- `tests/unit/data/ingestion/test_funding.py` — 6 tests
+- `tests/unit/features/test_funding_features.py` — 5 tests
+
+### Fichiers modifiés
+- `Makefile` — ajout cibles `fetch-funding` et `report-v1-5`
+- `pyproject.toml` — ajout override mypy `sklearn.*`
+
+### Résultats V1.5 (BTC/USDT, test set)
+
+| Composant | Résultat |
+|-----------|---------|
+| Calibration (Brier) | 0.2532 → 0.2523 (Δ -0.0009) |
+| Calibration (ECE) | 0.0455 → 0.0443 (Δ -0.0012) |
+| Threshold tuning (val→test) | Sharpe -7.83 → -2.00 (0.55/0.45 → 0.65/0.35) |
+| Vol sizing MaxDD (LSTM) | 33.0% → 13.8% (cible 15% vol annuelle) |
+| Funding AUC delta | +0.0000 (aucun apport signal) |
+
+**Conclusions :**
+- L'amélioration de calibration est marginale mais correcte (isotonic regression strictement causale).
+- Le réglage du seuil réduit l'overtrading : 0.65/0.35 vs 0.55/0.45 sur validation → meilleur Sharpe test.
+- Le sizing par volatilité divise le MaxDD par 2.4 sur la période de test LSTM.
+- Le funding rate ne contribue pas (AUC Δ = 0.0000) — résultat honnête documenté.
+
+### Commandes exécutées
+```bash
+make lint && make type     # 0 erreur (58 fichiers src/)
+make test                  # 236/236 passed
+make report-final          # reports/V1_final_report.html ✓ (V1 non cassée)
+uv run python scripts/generate_v1_5_report.py  # reports/V1_5_report.html ✓
+```
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur (58 fichiers) ✓ | `pytest` : 236/236 passed ✓
+- `reports/V1_5_report.html` : généré avec reliability diagram Plotly ✓
+- `data/processed/funding/` : BTC_USDT et ETH_USDT funding parquets (5845 rows chacun) ✓
+
+---
+
 ## [DL-TRAINING] — Entraînement LSTM + Transformer sur BTC/USDT
 
 ### Objectif

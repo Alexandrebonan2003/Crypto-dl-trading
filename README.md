@@ -478,14 +478,24 @@ The project uses unit tests to validate:
 
 V1 delivers a reproducible research pipeline from raw exchange data to final validation reports.
 
-### Potential V1.5
+### V1.5 complete
 
-Small extensions that would preserve the V1 philosophy:
+Four methodological extensions built on top of V1:
 
-- probability calibration;
-- decision-threshold tuning;
-- volatility-targeted sizing;
-- funding rate as a single additional external feature.
+| Component | Result |
+|-----------|--------|
+| Probability calibration (isotonic regression on val set) | Brier 0.2532 → 0.2523, ECE 0.0455 → 0.0443 |
+| Decision threshold tuning (grid search on val, apply to test) | Sharpe -7.83 → -2.00 (0.65/0.35 threshold) |
+| Volatility-targeted sizing (target 15% annual vol) | MaxDD 33.0% → 13.8% on LSTM test period |
+| Funding rate features (3 causal features, LGBM) | AUC Δ = 0.0000 — no signal contribution |
+
+All improvements are methodological rather than economical: the fundamental OHLCV-only signal quality
+at H1 is insufficient to overcome 7.5 bps taker fees. Results documented honestly in `reports/V1_5_report.html`.
+
+Generate the V1.5 report:
+```bash
+make report-v1-5
+```
 
 ### Later: V2 — Research extensions
 
