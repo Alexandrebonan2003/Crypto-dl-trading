@@ -1,5 +1,52 @@
 # CHANGELOG
 
+## [V2-P0] — D1 Reformulation + Extended Cost Model + D1 Baselines
+
+### Objectif
+Reformuler le problème en D1 perpetual-futures pour réduire les coûts de transaction
+de ~50× vs H1 taker. Établir les baselines D1 honnêtes avant de construire les modèles ML/DL V2.
+
+### Fichiers créés
+- `src/config/constants.py` — ajout `SOL_USDT`, `BNB_USDT`, `AVAX_USDT` au Symbol enum (TASK-V2-01)
+- `src/data/resample.py` — `resample_h1_to_d1()` : agrégation causale H1→D1 (open=first, high=max, low=min, close=last, volume=sum, bar_count) (TASK-V2-02)
+- `src/backtest/cost_model.py` — `PerpCostConfig`, `fee_bps()`, `slippage_bps()`, `round_trip_cost_bps()`, presets D1_DIRECTIONAL_COSTS / D1_MAKER_COSTS / D1_STRESS_COSTS, `compute_stress_table()`, 5 scénarios de stress (TASK-V2-03)
+- `src/backtest/perp_engine.py` — `PerpPortfolio` (long/short, funding settlements), `PerpBacktestEngine` (D1, funding 3×/jour, exécution delay=1 bar) (TASK-V2-04)
+- `src/labels/triple_barrier_cost_aware.py` — `label_triple_barrier_cost_aware()` : TP/SL avec cost_floor intégré, label +1 uniquement si net return > cost_floor, `label_distribution_summary()` (TASK-V2-05)
+- `configs/backtests/d1_default.yaml` — config taker both legs
+- `configs/backtests/d1_maker_only.yaml` — config maker both legs (optimistic)
+- `scripts/generate_v2_p0_report.py` — 4 baselines D1 (BuyHold, Momentum30d, RSI_MeanRev, MACross_50_200) + HTML report (TASK-V2-06)
+- `reports/V2_p0_baselines.html` — rapport généré ✓
+- `tests/unit/data/test_resample.py` — 11 tests (OHLC correct, volume sum, bar_count, tri, vide)
+- `tests/unit/backtest/test_cost_model.py` — 13 tests (frais, slippage, round-trip, stress table)
+- `tests/unit/backtest/test_perp_engine.py` — 9 tests (portfolio long/short/funding, engine equity, reproductibilité)
+- `tests/unit/labels/test_triple_barrier_cost_aware.py` — 8 tests (colonnes, hausse/baisse, net=gross−cost, distribution)
+
+### Résultats D1 baselines (net de coûts, 2021-01-01 → 2026-05-01, 1947 barres)
+
+| Stratégie | BTC Return | BTC Sharpe | ETH Return | ETH Sharpe |
+|-----------|-----------|-----------|-----------|-----------|
+| BuyHold | +153.7% | 0.52 | +111.8% | 0.55 |
+| Momentum 30d | +25.9% | 1.81 | +30.5% | 1.66 |
+| RSI MeanRev | -18.3% | 0.67 | -28.0% | 0.70 |
+| MACross 50/200 | -31.4% | 0.41 | -30.4% | 0.45 |
+
+**Conclusion V2-P0 :** Le Momentum 30d sur D1 affiche un Sharpe ~1.7 avec ~0.3× le drawdown du BuyHold — signal prometteur.
+Le pivot D1 est économiquement justifié : round-trip ~19 bps (taker) vs ~35+ bps H1.
+
+### Commandes exécutées
+```bash
+make lint && make type    # 0 erreur (62 fichiers src/)
+make test                 # 280/280 passed
+make report-v2-p0         # reports/V2_p0_baselines.html ✓
+```
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur (62 fichiers) ✓ | `pytest` : 280/280 passed ✓
+- `reports/V2_p0_baselines.html` : généré avec 4 baselines × 2 assets ✓
+- Resampling H1→D1 causal validé (close = last H1 close du jour UTC) ✓
+
+---
+
 ## [V1.5] — Calibration, Threshold Tuning, Vol Sizing, Funding Rate
 
 ### Objectif

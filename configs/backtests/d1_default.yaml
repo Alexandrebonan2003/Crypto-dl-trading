@@ -1,0 +1,11 @@
+# D1 perpetual-futures backtest — taker both legs (realistic)
+taker_fee_bps: 7.5
+maker_fee_bps: 2.0
+slippage_bps_min: 2.0
+slippage_k_vol: 0.3
+funding_rate_8h: 0.0001
+funding_periods_per_day: 3
+entry_order_type: taker
+exit_order_type: taker
+initial_cash: 10000.0
+execution_delay_bars: 1

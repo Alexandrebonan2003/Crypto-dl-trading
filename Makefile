@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help install lint format type test test-cov clean dataset-demo dataset audit features report-baselines report-final train-lstm train-transformer fetch-funding report-v1-5
+.PHONY: help install lint format type test test-cov clean dataset-demo dataset audit features report-baselines report-final train-lstm train-transformer fetch-funding report-v1-5 report-v2-p0
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*##"}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
@@ -60,3 +60,6 @@ fetch-funding: ## Fetch BTC+ETH funding rate history from Binance futures (publi
 
 report-v1-5: ## Generate V1.5 HTML report (calibration, thresholds, vol sizing, funding)
 	uv run python scripts/generate_v1_5_report.py
+
+report-v2-p0: ## Generate V2-P0 D1 baselines HTML report
+	uv run python scripts/generate_v2_p0_report.py

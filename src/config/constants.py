@@ -8,6 +8,9 @@ class Symbol(StrEnum):
 
     BTC_USDT = "BTC/USDT"
     ETH_USDT = "ETH/USDT"
+    SOL_USDT = "SOL/USDT"
+    BNB_USDT = "BNB/USDT"
+    AVAX_USDT = "AVAX/USDT"
 
 
 class Timeframe(StrEnum):
