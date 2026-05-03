@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>V1.5 Report — Calibration, Thresholds, Vol Sizing, Funding</title>
+<script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 40px auto; padding: 0 20px; background:#f8f9fa; }
+  h1 { color: #1a1a2e; border-bottom: 3px solid #4a90d9; padding-bottom: 8px; }
+  h2 { color: #16213e; margin-top: 40px; }
+  h3 { color: #0f3460; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.9em; }
+  th { background: #4a90d9; color: white; padding: 8px 12px; text-align: left; }
+  td { padding: 7px 12px; border-bottom: 1px solid #dee2e6; }
+  tr:nth-child(even) { background: #f2f5f8; }
+  .note { background: #e8f4fd; border-left: 4px solid #4a90d9; padding: 10px 14px; margin: 12px 0; font-size: 0.9em; }
+  .warn { background: #fff3cd; border-left: 4px solid #ffc107; padding: 10px 14px; margin: 12px 0; font-size: 0.9em; }
+  .good { color: #155724; font-weight: bold; }
+  .bad  { color: #721c24; font-weight: bold; }
+  .chart { margin: 20px 0; }
+</style>
+</head>
+<body>
+
+<h1>V1.5 Report — Calibration, Threshold Tuning, Vol Sizing, Funding Rate</h1>
+<p><strong>Symbol:</strong> BTC/USDT | <strong>Generated:</strong> 2026-05-03 08:37 UTC</p>
+<div class="note">
+All backtest results are <strong>net of realistic costs</strong> (taker 7.5 bps + volatility-aware slippage,
+1-bar execution delay). Test set is chronologically isolated from training. No threshold or model
+parameter was selected using test data.
+</div>
+
+<h2>1. Probability Calibration (LGBM — Isotonic Regression)</h2>
+<p>LGBM probabilities are calibrated post-hoc using isotonic regression fitted on the validation set,
+then evaluated on the held-out test set. Good calibration means a predicted probability of 0.6
+corresponds to ~60% of cases being positive.</p>
+
+<table>
+  <thead><tr><th>Model</th><th>Brier Score</th><th>ECE (10 bins)</th></tr></thead>
+  <tbody><tr><td>LGBM (uncalibrated)</td><td>0.2532</td><td>0.0455</td></tr><tr><td>LGBM (isotonic calibrated)</td><td>0.2523</td><td>0.0443</td></tr></tbody>
+</table>
+<div class="note">Δ Brier = -0.0009 (improved) &nbsp;|&nbsp; Test samples: 6,956</div>
+
+<h3>Reliability Diagram (test set)</h3>
+<div id="rel_chart" class="chart"></div>
+
+<h2>2. Decision Threshold Tuning (LGBM — Validation Set)</h2>
+<p>Symmetric threshold pair (long = tl, short = 1 - tl) grid-searched on the validation set only.
+Best threshold applied to the test set for a fair comparison.</p>
+
+<h3>Validation-set results (threshold selection)</h3>
+<table>
+  <thead><tr><th>Long/Short Threshold</th><th>Sharpe</th><th>Max DD</th><th>Trades</th><th>Total Return</th></tr></thead>
+  <tbody><tr><td>0.65/0.35</td><td>1.024</td><td>17.9%</td><td>36</td><td>22.9%</td></tr><tr><td>0.62/0.38</td><td>-0.526</td><td>35.2%</td><td>61</td><td>-15.6%</td></tr><tr><td>0.60/0.40</td><td>-2.096</td><td>44.6%</td><td>93</td><td>-42.1%</td></tr><tr><td>0.58/0.42</td><td>-3.923</td><td>62.8%</td><td>134</td><td>-62.5%</td></tr><tr><td>0.55/0.45</td><td>-6.397</td><td>86.1%</td><td>264</td><td>-85.9%</td></tr><tr><td>0.52/0.48</td><td>-14.270</td><td>98.8%</td><td>561</td><td>-98.8%</td></tr><tr><td>0.50/0.50</td><td>-21.970</td><td>99.9%</td><td>948</td><td>-99.9%</td></tr></tbody>
+</table>
+
+<h3>Test-set comparison</h3>
+<table>
+  <thead><tr><th>Configuration</th><th>Sharpe</th><th>Max DD</th><th>Trades</th><th>Total Return</th></tr></thead>
+  <tbody><tr><td>Default (0.55/0.45)</td><td>-7.828</td><td>90.8%</td><td>265</td><td>-90.8%</td></tr><tr><td>Best val (0.65/0.35)</td><td>-2.002</td><td>41.9%</td><td>26</td><td>-34.9%</td></tr></tbody>
+</table>
+<div class="note">
+Best threshold on validation: <strong>0.65 / 0.35</strong>.
+Note: threshold tuning on negative-Sharpe strategies typically cannot reverse the fundamental
+signal quality issue — it can only reduce turnover or drawdown marginally.
+</div>
+
+<h2>3. Volatility-Targeted Sizing (LSTM)</h2>
+<p>Fixed sizing (95% of cash per entry) vs volatility-targeted sizing
+(target 15% annualised vol, position scales as target_vol / realized_vol_24h, capped at 95%).
+In high-vol regimes the position shrinks; in low-vol regimes it increases up to the cap.
+Uses saved LSTM predictions (2025-07-15 → 2026-04-30).</p>
+
+<table>
+  <thead><tr><th>Strategy</th><th>Sharpe</th><th>Max DD</th><th>Trades</th><th>Total Return</th></tr></thead>
+  <tbody><tr><td>LSTM Fixed (95%)</td><td>-1.995</td><td>33.0%</td><td>42</td><td>-32.0%</td></tr><tr><td>LSTM Vol-sized (15% target)</td><td>-1.835</td><td>13.8%</td><td>42</td><td>-12.8%</td></tr></tbody>
+</table>
+<div class="note">Average realized annual vol (24h): 39.2%. LSTM test AUC: 0.5807.</div>
+<div class='note'>MaxDD delta: -19.3% (reduced)</div>
+
+<h2>4. Funding Rate Features (LGBM OHLCV vs OHLCV+Funding)</h2>
+<p>Adds 3 causal funding-rate features to LGBM: current funding rate (forward-filled from 8h Binance
+futures data), 30-day z-score, and 7-day cumulative sum. Features aligned causally via backward asof
+join — no future funding is visible at time t.</p>
+
+<table>
+  <thead><tr><th>Model</th><th>AUC</th><th>Sharpe</th><th>Max DD</th><th>Trades</th></tr></thead>
+  <tbody><tr><td>LGBM OHLCV-only</td><td>0.5110</td><td>-7.828</td><td>90.8%</td><td>265</td></tr><tr><td>LGBM OHLCV+Funding (3 features)</td><td>0.5110</td><td>-7.828</td><td>90.8%</td><td>265</td></tr></tbody>
+</table>
+<div class="note">Funding AUC delta: +0.0000. Mean funding rate: 0.00010 (std 0.00020), 5845 observations.</div>
+
+<h2>5. Conclusions</h2>
+<ul>
+  <li><strong>Calibration:</strong> Isotonic calibration improves Brier score (Δ = -0.0009). ECE improves (Δ = -0.0012).</li>
+  <li><strong>Threshold tuning:</strong> Best validation threshold (0.65/0.35) applies to test — Sharpe -2.002 vs default Sharpe -7.828.</li>
+  <li><strong>Vol sizing:</strong> MaxDD reduced (13.8% vs 33.0%)</li>
+  <li><strong>Funding features:</strong> AUC delta +0.0000. Signal quality remains insufficient to overcome transaction costs.</li>
+</ul>
+<div class="warn">
+<strong>Honest assessment:</strong> V1.5 improvements are methodological (better calibration,
+honest threshold selection, conservative sizing) rather than economical (the fundamental signal
+quality of OHLCV-only features at H1 is too low to generate positive returns net of 7.5 bps
+taker fees). These enhancements are valuable for research rigour and CV demonstration, not
+for finding a profitable strategy.
+</div>
+
+<script>
+
+    var rb_x = [0.16136725414174313, 0.2664298155581778, 0.3715896501473929, 0.46033374010492606, 0.5440655532928143, 0.6317046370611139, 0.7253096163600874, 0.861924976515817];
+    var rb_y = [0.0, 0.13333333333333333, 0.49748743718592964, 0.4825197889182058, 0.5, 0.5024, 0.5714285714285714, 1.0];
+    var ra_x = [0.18181818181818182, 0.33130614888533505, 0.4340378227992582, 0.5308643245245461, 0.6694699510932955, 1.0];
+    var ra_y = [0.0, 0.21052631578947367, 0.4915254237288136, 0.49414804681562546, 0.46153846153846156, 0.9166666666666666];
+    
+
+// Reliability diagram
+Plotly.newPlot('rel_chart', [
+  {
+    x: rb_x, y: rb_y,
+    mode: 'lines+markers', name: 'Uncalibrated',
+    line: {color: '#e74c3c', width: 2},
+    marker: {size: 8}
+  },
+  {
+    x: ra_x, y: ra_y,
+    mode: 'lines+markers', name: 'Calibrated (isotonic)',
+    line: {color: '#2ecc71', width: 2},
+    marker: {size: 8}
+  },
+  {
+    x: [0, 1], y: [0, 1],
+    mode: 'lines', name: 'Perfect calibration',
+    line: {color: '#95a5a6', dash: 'dash', width: 1}
+  }
+], {
+  title: 'Reliability Diagram — LGBM (test set)',
+  xaxis: {title: 'Mean predicted probability', range: [0, 1]},
+  yaxis: {title: 'Fraction of positives', range: [0, 1]},
+  height: 380,
+  legend: {orientation: 'h'},
+  plot_bgcolor: '#fff', paper_bgcolor: '#f8f9fa'
+});
+</script>
+</body>
+</html>
