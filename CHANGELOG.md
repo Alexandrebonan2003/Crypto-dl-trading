@@ -1,5 +1,48 @@
 # CHANGELOG
 
+## [V2-GATE-VALIDATION] — Validation opérationnelle gates P0 / P1 / P2
+
+### Objectif
+Compléter la validation opérationnelle des phases V2-P0, V2-P1 et V2-P2 :
+ingestion 5 actifs complète, données enrichies documentées, feature store V2 buildé,
+rapports de gate générés.
+
+### Données ingérées
+- H1 OHLCV SOL/USDT, BNB/USDT, AVAX/USDT : 46 758 barres × 3 (2021-01-01 → 2026-05-03)
+- Macro DXY/TNX/VIX : 1 949 lignes (2021–2026), couverture 99.8% non-null
+- Funding SOL/BNB/AVAX : 5 847–5 922 lignes (historique complet 2021–2026)
+- OI + LSR 5 actifs : 30 lignes chacun (limite API Binance 30 jours — documentée)
+
+### Bugs corrigés
+- `src/data/ingestion/funding.py` — seuil invariant 1% → 5% (SOL a atteint −2% lors du crash FTX Nov 2022)
+- `src/features/derivatives.py` — drop `ts_right` après `join_asof` quand le df injecte déjà `ts`
+- `src/features/pipeline.py` — injection de colonne `ts` depuis `date` pour les données D1 (les builders V1 font `sort("ts")`)
+- `scripts/generate_v2_p0_report.py` — CAGR protégé contre equity négative (nombre complexe)
+
+### Fichiers créés
+- `scripts/generate_v2_p1_eda_report.py` — rapport EDA données enrichies (couverture funding/OI/LSR/macro/calendrier + 10 takeaways)
+- `scripts/generate_v2_p2_feature_audit_report.py` — rapport audit feature store V2 (7 familles, null rates, audit leakage)
+
+### Fichiers modifiés
+- `scripts/generate_v2_p0_report.py` — `_SYMBOLS` étendu à 5 actifs (BTC/ETH/SOL/BNB/AVAX)
+
+### Feature store V2 buildé
+5 actifs × 1947–1949 barres × 88–95 colonnes (7 familles + OHLCV de base)
+Sauvegardé dans `data/processed/feature_store/symbol={SYM}/features_v2.parquet`
+
+### Commandes exécutées
+```bash
+uv run python scripts/generate_v2_p0_report.py   # reports/V2_p0_baselines.html ✓
+uv run python scripts/generate_v2_p1_eda_report.py  # reports/V2_p1_eda_enriched.html ✓
+uv run python scripts/generate_v2_p2_feature_audit_report.py  # reports/V2_p2_feature_audit.html ✓
+make lint && make type && make test               # 358/358, 0 erreur ✓
+```
+
+### Résultat
+- `ruff` : 0 erreur ✓ | `mypy` : 0 erreur (69 fichiers) ✓ | `pytest` : 358/358 ✓
+
+---
+
 ## [V2-P2] — Features ciblées V2 : 7 familles avec tests de causalité
 
 ### Objectif
