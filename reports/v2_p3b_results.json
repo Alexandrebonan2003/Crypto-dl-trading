@@ -1,0 +1,194 @@
+{
+  "long_short": {
+    "full_metrics": {
+      "total_return": 0.07007536505959,
+      "cagr": 0.012771376731501416,
+      "sharpe": 0.02981195114259829,
+      "max_drawdown": -0.5174428416282585,
+      "n_trades": 321,
+      "win_rate": 0.470404984423676,
+      "annual_turnover": 54.73329368218889,
+      "total_fees_usd": 3326.1971595591235,
+      "beta_vs_btc": -0.013482446691647536
+    },
+    "pnl_by_symbol": {
+      "AVAX/USDT": 6382.883084764276,
+      "BNB/USDT": -2270.77953387565,
+      "BTC/USDT": -73.00276230577448,
+      "SOL/USDT": -4525.660480958491,
+      "ETH/USDT": 2790.6337800375773
+    },
+    "fold_results": [
+      {
+        "fold": 0,
+        "start": "2021-01-01",
+        "end": "2021-08-31",
+        "sharpe": -0.043,
+        "return": -0.0185,
+        "max_drawdown": -0.4053,
+        "n_days": 243
+      },
+      {
+        "fold": 1,
+        "start": "2021-09-01",
+        "end": "2022-05-01",
+        "sharpe": -0.465,
+        "return": -0.1498,
+        "max_drawdown": -0.4161,
+        "n_days": 243
+      },
+      {
+        "fold": 2,
+        "start": "2022-05-02",
+        "end": "2022-12-30",
+        "sharpe": 1.927,
+        "return": 0.5579,
+        "max_drawdown": -0.1425,
+        "n_days": 243
+      },
+      {
+        "fold": 3,
+        "start": "2022-12-31",
+        "end": "2023-08-30",
+        "sharpe": -0.207,
+        "return": -0.0445,
+        "max_drawdown": -0.2152,
+        "n_days": 243
+      },
+      {
+        "fold": 4,
+        "start": "2023-08-31",
+        "end": "2024-04-29",
+        "sharpe": 0.395,
+        "return": 0.1346,
+        "max_drawdown": -0.3092,
+        "n_days": 243
+      },
+      {
+        "fold": 5,
+        "start": "2024-04-30",
+        "end": "2024-12-28",
+        "sharpe": -0.614,
+        "return": -0.1298,
+        "max_drawdown": -0.266,
+        "n_days": 243
+      },
+      {
+        "fold": 6,
+        "start": "2024-12-29",
+        "end": "2025-08-28",
+        "sharpe": -0.173,
+        "return": -0.0352,
+        "max_drawdown": -0.2151,
+        "n_days": 243
+      },
+      {
+        "fold": 7,
+        "start": "2025-08-29",
+        "end": "2026-04-28",
+        "sharpe": -0.502,
+        "return": -0.084,
+        "max_drawdown": -0.3122,
+        "n_days": 243
+      }
+    ],
+    "median_sharpe": -0.19,
+    "gate_pass": false
+  },
+  "long_only": {
+    "full_metrics": {
+      "total_return": 0.2978980342971771,
+      "cagr": 0.050069573860563654,
+      "sharpe": 0.10412768219379986,
+      "max_drawdown": -0.5305559514376511,
+      "n_trades": 165,
+      "win_rate": 0.4484848484848485,
+      "annual_turnover": 28.41020391890211,
+      "total_fees_usd": 1901.4404106709437,
+      "beta_vs_btc": 0.4129815313695913
+    },
+    "pnl_by_symbol": {
+      "BNB/USDT": 2142.763817871595,
+      "SOL/USDT": -1264.7033051152903,
+      "ETH/USDT": 1754.6662433771467,
+      "BTC/USDT": -1613.4842523925054,
+      "AVAX/USDT": 2910.9152882587396
+    },
+    "fold_results": [
+      {
+        "fold": 0,
+        "start": "2021-01-01",
+        "end": "2021-08-31",
+        "sharpe": 0.386,
+        "return": 0.1961,
+        "max_drawdown": -0.3663,
+        "n_days": 243
+      },
+      {
+        "fold": 1,
+        "start": "2021-09-01",
+        "end": "2022-05-01",
+        "sharpe": -0.436,
+        "return": -0.1539,
+        "max_drawdown": -0.4204,
+        "n_days": 243
+      },
+      {
+        "fold": 2,
+        "start": "2022-05-02",
+        "end": "2022-12-30",
+        "sharpe": -0.538,
+        "return": -0.1486,
+        "max_drawdown": -0.2124,
+        "n_days": 243
+      },
+      {
+        "fold": 3,
+        "start": "2022-12-31",
+        "end": "2023-08-30",
+        "sharpe": 0.491,
+        "return": 0.1334,
+        "max_drawdown": -0.234,
+        "n_days": 243
+      },
+      {
+        "fold": 4,
+        "start": "2023-08-31",
+        "end": "2024-04-29",
+        "sharpe": 1.798,
+        "return": 0.7186,
+        "max_drawdown": -0.1551,
+        "n_days": 243
+      },
+      {
+        "fold": 5,
+        "start": "2024-04-30",
+        "end": "2024-12-28",
+        "sharpe": 0.286,
+        "return": 0.0767,
+        "max_drawdown": -0.1561,
+        "n_days": 243
+      },
+      {
+        "fold": 6,
+        "start": "2024-12-29",
+        "end": "2025-08-28",
+        "sharpe": -0.156,
+        "return": -0.0309,
+        "max_drawdown": -0.2264,
+        "n_days": 243
+      },
+      {
+        "fold": 7,
+        "start": "2025-08-29",
+        "end": "2026-04-28",
+        "sharpe": -0.953,
+        "return": -0.2091,
+        "max_drawdown": -0.3939,
+        "n_days": 243
+      }
+    ],
+    "median_sharpe": 0.065,
+    "gate_pass": false
+  }
+}

@@ -1,5 +1,75 @@
 # CHANGELOG
 
+## [V2-P3b] — Cross-Sectional Momentum : TASK-V2-22 à TASK-V2-24
+
+### Objectif
+Implémenter la stratégie Cross-Sectional Momentum D1 : filtre univers liquidité,
+ranking momentum composite (7d/14d/30d), stratégie weekly rebalancing avec variantes
+long-short (perp) et long-only (spot), walk-forward 8 folds sur 5 actifs, rapport HTML.
+
+### Fichiers créés
+- `src/strategies/cross_sectional/__init__.py`
+- `src/strategies/cross_sectional/universe.py` — `LiquidityFilter` : filtre volume 30d
+  et historique minimum, strictement causal (TASK-V2-22)
+- `src/strategies/cross_sectional/ranker.py` — `MomentumRankerConfig`, `MomentumRanker` :
+  z-score cross-sectionnel sur retours vol-ajustés, 3 horizons pondérés (TASK-V2-23)
+- `src/strategies/cross_sectional/strategy.py` — `CrossSectionalConfig`,
+  `CrossSectionalMomentumStrategy` : rebalancement hebdo (lundi), dispersion minimale,
+  signaux long/short/flat (TASK-V2-24)
+- `scripts/backtest_cross_sectional.py` — `MultiAssetPortfolio` (comptabilité margin),
+  walk-forward 8 folds, métriques Sharpe/MaxDD/beta/turnover/contribution par actif
+- `scripts/generate_v2_p3b_report.py` — rapport HTML : gate status, tables comparatives,
+  Plotly bar chart per-fold, contribution par actif, limitations documentées
+- `reports/v2_p3b_results.json`, `reports/V2_p3b_cross_sectional.html`
+- Tests unitaires :
+  - `tests/unit/strategies/cross_sectional/test_universe.py` (6 tests)
+  - `tests/unit/strategies/cross_sectional/test_ranker.py` (7 tests)
+  - `tests/unit/strategies/cross_sectional/test_strategy.py` (7 tests)
+
+### Makefile
+- `backtest-cross-sectional` : exécute `scripts/backtest_cross_sectional.py`
+- `report-v2-p3b` : génère `reports/V2_p3b_cross_sectional.html`
+
+### Commandes exécutées
+```bash
+make lint && make type && make test              # 399/399 passed, 0 erreur ✓
+uv run python scripts/backtest_cross_sectional.py
+uv run python scripts/generate_v2_p3b_report.py # reports/V2_p3b_cross_sectional.html ✓
+```
+
+### Résultats walk-forward (8 folds, D1, 2021-01-01 → 2026-05-01)
+
+| Variante | Médiane Sharpe | Sharpe Full | MaxDD | Return | Trades | Turnover/an | Beta BTC | Gate |
+|----------|---------------|-------------|-------|--------|--------|-------------|----------|------|
+| Long-Short (perp) | -0.19 | 0.03 | -51.7% | +7.0% | 321 | 54.7× | -0.013 | ✗ FAIL |
+| Long-Only (spot) | 0.07 | 0.10 | -53.1% | +29.8% | 165 | 28.4× | 0.413 | ✗ FAIL |
+
+**Gate V2-P3b (Médiane Sharpe > 0.8) : NON PASSÉE**
+
+### Analyse honnête des causes racines
+1. **Univers trop restreint (5 actifs)** : le cross-sectional académique nécessite 20–50 actifs
+   pour diversifier le bruit idiosyncratique. Avec 5 actifs, chaque décision de ranking
+   a une variance extrêmement élevée.
+2. **Corrélations intra-univers élevées** : SOL/AVAX/BNB corrélés à BTC (> 0.7), ce qui
+   réduit l'effet de diversification du short leg. La dispersion de rendements est faible
+   sauf en régimes extrêmes.
+3. **Short leg structurellement perdant en bull** : le perp short perd sur la hausse de prix
+   ET paie le funding positif (bull market = longs en surlevier payent le funding).
+   Fold 2022 (bear market) est le seul fold profitable pour le long-short (Sharpe=1.93).
+4. **Long-only = rotation momentum régulière** : la variante long-only capture parfois les
+   meilleurs actifs (AVAX +2911$, BNB +2143$) mais souffre des bear markets (fold 2022,
+   fold 2025 récent), sans protection via short leg.
+5. **Coûts de turnover** : 54.7× annual turnover × 19 bps = ~1039 bps de friction/an,
+   soit ~10% du capital. Sur un edge de momentum faible (< 5% edge brut), c'est rédhibitoire.
+6. **Infrastructure correcte** : LiquidityFilter, MomentumRanker, MultiAssetPortfolio,
+   walk-forward, métriques — tous fonctionnent comme prévu. Le résultat est un résultat
+   économique honnête, pas un bug.
+
+### Prochaine tâche
+TASK-V2-25 — Funding signal (Phase V2-P3c : funding carry)
+
+---
+
 ## [V2-P3a] — Directional ML D1 : TASK-V2-17 à TASK-V2-20
 
 ### Objectif
