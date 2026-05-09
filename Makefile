@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help install lint format type test test-cov clean dataset-demo dataset audit features report-baselines report-final train-lstm train-transformer fetch-funding report-v1-5 report-v2-p0 fetch-derivatives fetch-macro resample-d1 dataset-v2 backtest-cross-sectional report-v2-p3b
+.PHONY: help install lint format type test test-cov clean dataset-demo dataset audit features report-baselines report-final train-lstm train-transformer fetch-funding report-v1-5 report-v2-p0 fetch-derivatives fetch-macro resample-d1 dataset-v2 backtest-cross-sectional report-v2-p3b backtest-funding-carry report-v2-p3c
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*##"}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
@@ -78,6 +78,12 @@ backtest-cross-sectional: ## Run V2-P3b cross-sectional momentum walk-forward ba
 
 report-v2-p3b: ## Generate V2-P3b cross-sectional momentum HTML report
 	uv run python scripts/generate_v2_p3b_report.py
+
+backtest-funding-carry: ## Run V2-P3c funding carry walk-forward backtest (BTC+ETH)
+	uv run python scripts/backtest_funding_carry.py
+
+report-v2-p3c: ## Generate V2-P3c funding carry HTML report
+	uv run python scripts/generate_v2_p3c_report.py
 
 dataset-v2: ## Full V2 dataset pipeline (5 assets + derivatives + macro + D1 resample)
 	uv run python scripts/fetch_ohlcv.py --symbol BTC/USDT,ETH/USDT,SOL/USDT,BNB/USDT,AVAX/USDT --timeframe 1h --since 2021-01-01 --exchange binance

@@ -1,0 +1,257 @@
+{
+  "config": {
+    "entry_funding_threshold": 0.0001,
+    "entry_zscore_threshold": 1.0,
+    "exit_funding_threshold": 0.0,
+    "exit_zscore_threshold": 0.0,
+    "max_hold_days": 21,
+    "capital_per_pair_usd": 4000.0,
+    "initial_cash_usd": 10000.0,
+    "round_trip_bps": 31.0
+  },
+  "full_period": {
+    "BTC/USDT": {
+      "sharpe": 2.533,
+      "max_dd_pct": -0.64,
+      "total_return_pct": 9.95,
+      "beta_vs_btc": -0.001,
+      "n_trades": 32,
+      "pct_positive_funding": 100.0,
+      "avg_hold_days": 10.0,
+      "total_funding_income_usd": 696.09,
+      "total_fees_usd": 396.8,
+      "spot_pnl_usd": 3823.78,
+      "perp_pnl_usd": -3823.78,
+      "funding_pnl_usd": 696.09
+    },
+    "ETH/USDT": {
+      "sharpe": 2.536,
+      "max_dd_pct": -0.36,
+      "total_return_pct": 9.17,
+      "beta_vs_btc": -0.001,
+      "n_trades": 35,
+      "pct_positive_funding": 100.0,
+      "avg_hold_days": 9.1,
+      "total_funding_income_usd": 675.3,
+      "total_fees_usd": 434.0,
+      "spot_pnl_usd": 2367.89,
+      "perp_pnl_usd": -2367.89,
+      "funding_pnl_usd": 675.3
+    }
+  },
+  "walk_forward": {
+    "BTC/USDT": {
+      "folds": [
+        {
+          "fold": 1,
+          "test_start": "2021-06-30",
+          "test_end": "2022-02-28",
+          "sharpe": 4.4,
+          "max_dd_pct": -0.1,
+          "n_trades": 5,
+          "total_funding_income": 158.27,
+          "total_fees": 62.0
+        },
+        {
+          "fold": 2,
+          "test_start": "2022-02-28",
+          "test_end": "2022-10-29",
+          "sharpe": -2.822,
+          "max_dd_pct": -0.31,
+          "n_trades": 4,
+          "total_funding_income": 9.36,
+          "total_fees": 49.6
+        },
+        {
+          "fold": 3,
+          "test_start": "2022-10-29",
+          "test_end": "2023-06-29",
+          "sharpe": 0.778,
+          "max_dd_pct": -0.26,
+          "n_trades": 6,
+          "total_funding_income": 45.44,
+          "total_fees": 74.4
+        },
+        {
+          "fold": 4,
+          "test_start": "2023-06-29",
+          "test_end": "2024-02-27",
+          "sharpe": 3.544,
+          "max_dd_pct": -0.11,
+          "n_trades": 6,
+          "total_funding_income": 123.35,
+          "total_fees": 74.4
+        },
+        {
+          "fold": 5,
+          "test_start": "2024-02-27",
+          "test_end": "2024-10-27",
+          "sharpe": 2.361,
+          "max_dd_pct": -0.12,
+          "n_trades": 3,
+          "total_funding_income": 113.66,
+          "total_fees": 37.2
+        },
+        {
+          "fold": 6,
+          "test_start": "2024-10-27",
+          "test_end": "2025-06-27",
+          "sharpe": 3.142,
+          "max_dd_pct": -0.06,
+          "n_trades": 3,
+          "total_funding_income": 82.39,
+          "total_fees": 37.2
+        },
+        {
+          "fold": 7,
+          "test_start": "2025-06-27",
+          "test_end": "2026-02-25",
+          "sharpe": 0.82,
+          "max_dd_pct": -0.2,
+          "n_trades": 4,
+          "total_funding_income": 31.83,
+          "total_fees": 49.6
+        },
+        {
+          "fold": 8,
+          "test_start": "2026-02-25",
+          "test_end": "2026-10-26",
+          "sharpe": 0.0,
+          "max_dd_pct": 0.0,
+          "n_trades": 0,
+          "total_funding_income": 0,
+          "total_fees": 0
+        }
+      ],
+      "median_sharpe": 1.591,
+      "iqr_sharpe": [
+        0.584,
+        3.243
+      ]
+    },
+    "ETH/USDT": {
+      "folds": [
+        {
+          "fold": 1,
+          "test_start": "2021-06-30",
+          "test_end": "2022-02-28",
+          "sharpe": 3.923,
+          "max_dd_pct": -0.07,
+          "n_trades": 5,
+          "total_funding_income": 138.13,
+          "total_fees": 62.0
+        },
+        {
+          "fold": 2,
+          "test_start": "2022-02-28",
+          "test_end": "2022-10-29",
+          "sharpe": 1.466,
+          "max_dd_pct": -0.05,
+          "n_trades": 1,
+          "total_funding_income": 10.76,
+          "total_fees": 12.4
+        },
+        {
+          "fold": 3,
+          "test_start": "2022-10-29",
+          "test_end": "2023-06-29",
+          "sharpe": 1.544,
+          "max_dd_pct": -0.14,
+          "n_trades": 4,
+          "total_funding_income": 39.29,
+          "total_fees": 49.6
+        },
+        {
+          "fold": 4,
+          "test_start": "2023-06-29",
+          "test_end": "2024-02-27",
+          "sharpe": 3.946,
+          "max_dd_pct": -0.07,
+          "n_trades": 6,
+          "total_funding_income": 140.52,
+          "total_fees": 74.4
+        },
+        {
+          "fold": 5,
+          "test_start": "2024-02-27",
+          "test_end": "2024-10-27",
+          "sharpe": 2.75,
+          "max_dd_pct": -0.17,
+          "n_trades": 5,
+          "total_funding_income": 144.96,
+          "total_fees": 62.0
+        },
+        {
+          "fold": 6,
+          "test_start": "2024-10-27",
+          "test_end": "2025-06-27",
+          "sharpe": 2.681,
+          "max_dd_pct": -0.22,
+          "n_trades": 6,
+          "total_funding_income": 99.16,
+          "total_fees": 74.4
+        },
+        {
+          "fold": 7,
+          "test_start": "2025-06-27",
+          "test_end": "2026-02-25",
+          "sharpe": -1.094,
+          "max_dd_pct": -0.37,
+          "n_trades": 6,
+          "total_funding_income": 28.54,
+          "total_fees": 74.4
+        },
+        {
+          "fold": 8,
+          "test_start": "2026-02-25",
+          "test_end": "2026-10-26",
+          "sharpe": 0.0,
+          "max_dd_pct": 0.0,
+          "n_trades": 0,
+          "total_funding_income": 0,
+          "total_fees": 0
+        }
+      ],
+      "median_sharpe": 2.112,
+      "iqr_sharpe": [
+        1.1,
+        3.043
+      ]
+    }
+  },
+  "gate_check": {
+    "overall_pass": true,
+    "criteria": {
+      "sharpe_wf_median": ">= 1.0 net (BTC + ETH)",
+      "max_dd": "> -15%",
+      "beta_vs_btc": "< 0.1",
+      "pct_positive_funding": ">= 80%"
+    },
+    "per_symbol": {
+      "BTC/USDT": {
+        "median_sharpe_wf": 1.591,
+        "sharpe_threshold": 1.0,
+        "sharpe_pass": true,
+        "max_dd_pct": -0.64,
+        "max_dd_pass": true,
+        "beta_vs_btc": -0.001,
+        "beta_pass": true,
+        "pct_positive_funding": 100.0,
+        "fund_pass": true,
+        "all_pass": true
+      },
+      "ETH/USDT": {
+        "median_sharpe_wf": 2.112,
+        "sharpe_threshold": 1.0,
+        "sharpe_pass": true,
+        "max_dd_pct": -0.36,
+        "max_dd_pass": true,
+        "beta_vs_btc": -0.001,
+        "beta_pass": true,
+        "pct_positive_funding": 100.0,
+        "fund_pass": true,
+        "all_pass": true
+      }
+    }
+  }
+}
