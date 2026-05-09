@@ -1,5 +1,157 @@
 # CHANGELOG
 
+## [V2-P3a] — Directional ML D1 : TASK-V2-17 à TASK-V2-20
+
+### Objectif
+Implémenter la stratégie Directional ML D1 complète : protocole Strategy de base,
+classifieur LGBM 3-classes, meta-labeler, wrapper stratégie avec abstention, script
+walk-forward 8 folds sur 5 actifs, et rapport HTML de gate.
+
+### Fichiers créés
+- `src/strategies/base.py` — `Signal` (dataclass), `Strategy` (Protocol) : interface commune
+  pour toutes les stratégies V2 (TASK-V2-17)
+- `src/strategies/__init__.py`, `src/strategies/directional_ml/__init__.py`
+- `src/models/directional_lgbm/__init__.py`, `src/models/directional_lgbm/classifier.py`
+  — `DirectionalLGBM` : LGBM 3-classes (long_edge/no_trade/short_edge),
+  class weights inversely proportional to frequency, abstention_threshold=0.35,
+  OI/LSR exclusion (>50% null filter), `predict_with_abstention()` (TASK-V2-18)
+- `src/models/meta_labeling/__init__.py`, `src/models/meta_labeling/meta.py`
+  — `generate_meta_labels()` : label=1 si trade profitable net de coûts ;
+  `build_meta_features()` : features primaires + proba + régime (déduplication via `seen` set) ;
+  `MetaLabeler` : LGBM binaire, threshold=0.45, save/load, `predict_filter()` (TASK-V2-19)
+- `src/strategies/directional_ml/strategy.py`
+  — `DirectionalMLStrategy` : signal=+1→BUY, signal=-1→SELL, signal=0→HOLD,
+  `max_hold_bars=5` time-stop, `use_meta=True` préfère `final_signal` (TASK-V2-20)
+- `scripts/train_directional_ml.py` — walk-forward 8 folds expanding D1, par symbole,
+  par fold : train primary LGBM, train meta sur val OOS, évaluer sur test ;
+  sauvegarde `reports/v2_p3a_results.json`, logging MLflow (TASK-V2-20)
+- `scripts/generate_v2_p3a_report.py` — rapport HTML autocontenu : gate status box,
+  summary table, Plotly bar charts par symbole, per-fold detail tables, analyse root causes
+- `reports/V2_p3a_directional_ml.html` — rapport généré
+- Tests unitaires :
+  - `tests/unit/strategies/directional_ml/test_directional_ml_strategy.py`
+    (6 tests : BUY signal, SELL signal, no double entry, zero no-order, zero holds, final_signal)
+  - `tests/unit/models/meta_labeling/test_meta_labeling.py`
+    (7 tests : shape, zero flat signal, binary labels, filter reduces trades, no signal from zero primary, build features columns, save/load)
+
+### Bugs corrigés lors de l'implémentation
+- **signal=0 causait des sorties rapides** : `signal in (-1, 0)` → changé en `signal == -1` ;
+  signal=0 = HOLD (pas de sortie)
+- **Absence de time-stop** : ajout `max_hold_bars=5` (= horizon du label) pour éviter
+  des positions bloquées indéfiniment
+- **Realized returns erronés pour meta-labels** : `log_return_168h.shift(-H)` (past return
+  shifté = leakage) → corrigé en `(close.shift(-H) / close).log()` (vrai forward return)
+- **DuplicateError dans build_meta_features** : colonne `adx_14` apparaissait depuis
+  `_REGIME_COLS` ET `primary_subset` → ajout de `seen` set pour déduplication
+- **IndexError dans predict_filter** : `df_meta` filtrée (nonzero) ≠ taille `primary_output` →
+  entraîner sur `df_meta_nz` mais passer `df_meta_full` (taille identique à primary) à `predict_filter`
+- **F821 undefined name X** : paramètre renommé `df` dans classifier mais corps appelait encore `X`
+- **N806** : variables `X` renommées en `df_feat` dans les tests (ruff)
+- **mypy `callbacks`** : `# type: ignore[arg-type]` sur les appels lgb.train
+- **ts → ts_created** : paramètre de `make_order` mal nommé dans strategy.py
+
+### Commandes exécutées
+```bash
+make lint && make type && make test              # 379/379 passed, 0 erreur ✓
+uv run python scripts/train_directional_ml.py   # walk-forward 8 folds × 5 symboles
+uv run python scripts/generate_v2_p3a_report.py # reports/V2_p3a_directional_ml.html ✓
+```
+
+### Résultats walk-forward (8 folds expanding, D1, 2021-01-01 → 2026-05-01)
+
+| Symbole | Médiane Sharpe | Trades/an | Hit Rate | Val AUC | Gate |
+|---------|---------------|-----------|----------|---------|------|
+| BTC/USDT | 0.00 | 7 | 40.0% | 0.618 | ✗ FAIL |
+| ETH/USDT | 0.00 | 3 | 0.0% | 0.576 | ✗ FAIL |
+| SOL/USDT | 0.00 | 6 | 20.8% | 0.472 | ✗ FAIL |
+| BNB/USDT | 0.00 | 6 | 38.1% | 0.625 | ✗ FAIL |
+| AVAX/USDT | -12.72 | 14 | 17.4% | 0.593 | ✗ FAIL |
+
+**Gate V2-P3a (BTC+ETH Médiane Sharpe > 0.8) : NON PASSÉE**
+
+### Analyse honnête des causes racines
+1. **Déséquilibre de labels extrême** : cost_floor≈143 bps génère ~8% de labels +1,
+   ~17% de labels -1, ~75% de labels 0. Le modèle doit identifier un événement très rare.
+2. **Contrainte long-only spot** : le classifieur prédit correctement -1 dans les folds
+   baissiers (2022), mais la stratégie spot ignore ces signaux. Seuls les +1 entrent,
+   pendant une période de marché baissier.
+3. **Fold bear market fold 0** (Avr–Juil 2022, crash Luna) : BTC -73%, 45 signaux long
+   générés. Ce fold seul tire la médiane Sharpe BTC à 0.
+4. **Transfer failure val→test** : AUC val élevé (ETH fold 2: 0.91) mais 0 trades
+   sur test → shift distributionnel.
+5. **Infrastructure correcte** : pipeline, audit leakage, walk-forward, meta-labeling
+   fonctionnent comme prévu.
+
+### Prochaine tâche
+TASK-V2-22 — Universe filter (Phase V2-P3b : cross-sectional momentum)
+
+---
+
+## [V2-REPORT-FIXES] — Correction incohérences critiques rapports V2-P0 et V2-P2
+
+### Objectif
+Corriger 5 incohérences critiques identifiées dans les rapports V2 avant de commencer
+la Phase V2-P3a (stratégie directional ML).
+
+### Problèmes corrigés
+
+**Issue 1 — Impossibles returns BuyHold (ex. AVAX -225.6%)**
+- Cause racine 1 : `PerpPortfolio.equity()` utilisait `cash + sum(qty × mark_price)` au
+  lieu de `cash + unrealized_pnl`. En comptabilité futures, le notional n'est PAS déduit
+  du cash à l'ouverture → double-comptage de la valeur de position.
+- Cause racine 2 : taux de funding fixe 0.0001/8h × 3/jour × 1947 jours draîne des
+  montants gigantesques (ex. AVAX notional $330k en peak → $57k drainés >> $10k initial).
+- Fix : `equity()` → `cash + sum(unrealized_pnl)` dans `src/backtest/perp_engine.py` +
+  `funding_rate_override=0.0` pour BuyHold dans `scripts/generate_v2_p0_report.py`.
+
+**Issue 2 — Sharpe positif malgré return négatif**
+- Résolu par la correction du bug equity (même cause racine 1).
+
+**Issue 3 — Confusion coûts : "205 bps round-trip" vs "~20-30 bps"**
+- Cause : `compute_stress_table(bar_atr_pct=0.03)` → 205 bps (slippage vol-aware), mais
+  Key Insights assumait `bar_atr_pct=None` → 19 bps (slippage minimum). Aucun n'est faux,
+  mais contradictoires dans le même rapport.
+- Fix : table de coûts dual-colonne (Min-Slip Total + Vol-Aware Total) dans le rapport HTML.
+  Key Insights mis à jour pour expliquer la différence explicitement.
+
+**Issue 4 — Nommage features H1 sur données D1**
+- Cause : les builders V1 (momentum, volatilité, volume) produisent `log_return_1h`,
+  `realized_vol_std_24h`, etc. Sur D1, les nombres sont des COMPTES DE BARRES, pas des heures.
+- Fix : section documentaire ajoutée dans `_notes_html()` de `generate_v2_p2_feature_audit_report.py`.
+  Mapping explicite : `_24h` = 24 barres D1 = 24 jours. TASK-V2-15 introduira les horizons D1 natifs.
+
+**Issue 5 — OI/LSR 97-98% null non documentés**
+- Cause : l'API Binance FAPI `/futures/data/openInterestHist` et
+  `/futures/data/globalLongShortAccountRatio` rejettent tout `startTime` > ~30 jours.
+- Fix : section "OI/LSR Exclusion Recommendation for P3a" ajoutée dans le rapport P2.
+  Recommandation explicite : exclure toutes les colonnes OI/LSR du feature set P3a.
+
+### Fichiers modifiés
+- `src/backtest/perp_engine.py` — `PerpPortfolio.equity()` : correction formule futures
+- `scripts/generate_v2_p0_report.py` — BuyHold `funding_rate_override=0.0` + table coûts dual-colonne
+- `scripts/generate_v2_p2_feature_audit_report.py` — sections 5 (OI/LSR) + 6 (naming) + lint fixes
+
+### Commandes exécutées
+```bash
+make lint && make type && make test           # 358/358 passed, 0 erreur
+uv run python scripts/generate_v2_p0_report.py  # reports/V2_p0_baselines.html ✓
+uv run python scripts/generate_v2_p2_feature_audit_report.py  # reports/V2_p2_feature_audit.html ✓
+```
+
+### Résultats vérifiés
+| Asset | BuyHold Return (avant) | BuyHold Return (après) |
+|-------|------------------------|------------------------|
+| BTC | +153.7% (correct) | +153.7% ✓ |
+| ETH | +111.8% (correct) | +111.8% ✓ |
+| AVAX | -225.6% (impossible!) | +142.3% ✓ |
+
+- `make lint` : 0 erreur ✓ | `make type` : 0 erreur (69 fichiers) ✓ | `make test` : 358/358 ✓
+
+### Prochaine tâche
+TASK-V2-17 — Strategy base protocol (Phase V2-P3a)
+
+---
+
 ## [V2-GATE-VALIDATION] — Validation opérationnelle gates P0 / P1 / P2
 
 ### Objectif

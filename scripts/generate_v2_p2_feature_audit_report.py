@@ -19,7 +19,7 @@ from src.config.logging import setup_logging
 from src.config.paths import PATHS
 from src.data.ingestion.calendar import load_calendar_events
 from src.data.resample import resample_h1_to_d1
-from src.features.audit import audit_time_monotonicity, run_full_audit
+from src.features.audit import audit_time_monotonicity
 from src.features.pipeline import FeaturePipelineConfig, FeatureStoreBuilder
 
 setup_logging()
@@ -104,7 +104,9 @@ def _build_symbol(symbol: str, config: FeaturePipelineConfig,
         out_dir.mkdir(parents=True, exist_ok=True)
         out_path = out_dir / "features_v2.parquet"
         result.write_parquet(out_path)
-        logger.info("{}: {} rows × {} cols → {}", symbol, len(result), len(result.columns), out_path)
+        logger.info(
+            "{}: {} rows × {} cols → {}", symbol, len(result), len(result.columns), out_path
+        )
         return result, "OK"
     except Exception as e:
         logger.error("{}: build failed — {}", symbol, e)
@@ -160,7 +162,7 @@ def _column_coverage_html(results: dict[str, tuple[pl.DataFrame | None, str]]) -
         "regime": [], "calendar": [], "derivatives": [], "cross_asset": [], "other": [],
     }
 
-    _FAMILY_PATTERNS = {
+    family_patterns = {
         "momentum": ["log_return", "simple_return", "roc_zscore", "macd", "momentum_14",
                      "price_accel", "distance_from", "time_since"],
         "volatility": ["atr_", "realized_vol", "parkinson_vol", "garman_klass",
@@ -184,7 +186,7 @@ def _column_coverage_html(results: dict[str, tuple[pl.DataFrame | None, str]]) -
         if col in ("schema_version", "date", "ts", "open", "high", "low", "close", "volume"):
             continue
         assigned = False
-        for fam, patterns in _FAMILY_PATTERNS.items():
+        for fam, patterns in family_patterns.items():
             if any(p in col for p in patterns):
                 family_cols[fam].append(col)
                 assigned = True
@@ -226,7 +228,7 @@ def _column_coverage_html(results: dict[str, tuple[pl.DataFrame | None, str]]) -
 def _audit_html(results: dict[str, tuple[pl.DataFrame | None, str]]) -> str:
     audit_rows = ""
     all_pass = True
-    for sym, (df, status) in results.items():
+    for sym, (df, _status) in results.items():
         if df is None:
             continue
         ts_col = "ts" if "ts" in df.columns else "date"
@@ -257,16 +259,42 @@ def _notes_html() -> str:
     return """
     <h2>4. Notes on Null Values</h2>
     <ul>
-        <li><b>Derivatives (OI, LSR):</b> ~97% null — Binance API only provides 30-day history.
-        These columns will be informative only in live/paper trading. LightGBM handles NaN natively.</li>
-        <li><b>Derivatives (funding):</b> Full history from 2021. Null only at very start before
-        first 8h funding event.</li>
-        <li><b>Regime features:</b> First ~200 bars are null due to MA200d warmup period — expected.</li>
+        <li><b>Derivatives (OI, LSR):</b> ~97% null — Binance API only provides 30-day
+        history. Informative only in live/paper trading. LightGBM handles NaN natively.</li>
+        <li><b>Derivatives (funding):</b> Full history from 2021. Null only at very start
+        before first 8h funding event.</li>
+        <li><b>Regime features:</b> First ~200 bars null due to MA200d warmup — expected.</li>
         <li><b>Cross-asset features:</b> Correlation/ratio features need 2 series aligned;
         null where one series has NaN.</li>
-        <li><b>Calendar features:</b> <1% null (only where FOMC/halving dates are exhausted).</li>
+        <li><b>Calendar features:</b> &lt;1% null (only where FOMC/halving dates exhausted).</li>
+    </ul>
+
+    <h2>5. OI/LSR Exclusion Recommendation for P3a</h2>
+    <ul>
+        <li><b>open_interest, open_interest_value, oi_pctchange_*, oi_zscore_30d,
+        long_short_ratio, long_short_ratio_prev, lsr_zscore_14d, crowding_flag</b> are
+        97–98% null across all 5 assets (1947 total bars, only ~30 rows populated).</li>
+        <li>Binance FAPI endpoints <code>/futures/data/openInterestHist</code> and
+        <code>/futures/data/globalLongShortAccountRatio</code> reject startTime older than
+        ~30 days — a hard API limitation, not a data quality issue.</li>
+        <li><b>P3a recommendation: exclude all OI/LSR-derived columns from the training
+        feature set.</b> Including them with 98% NaN provides no signal and may introduce
+        subtle data leakage if imputation is applied. Funding rate features (full history
+        available) can be included.</li>
+    </ul>
+
+    <h2>6. Feature Naming Convention</h2>
+    <ul>
+        <li>V1 feature builders (momentum, volatility, volume) produce column names like
+        <code>log_return_1h</code>, <code>realized_vol_std_24h</code>, <code>atr_168</code>.
+        On D1 bars these window numbers refer to <b>bars</b>, not wall-clock hours.</li>
+        <li>Mapping: <code>log_return_1h</code> = 1-day return, <code>log_return_24h</code>
+        = 24-day return, <code>atr_168</code> = 168-day ATR (~6 months).</li>
+        <li>All features remain causally correct (shift(1) applied before rolling windows).
+        The V2-P2 full implementation (TASK-V2-15) will introduce D1-native horizons
+        [1, 7, 14, 30, 90d]. For this gate validation, V1 windows are used as-is.</li>
         <li><b>Gate V2-P2 assessment:</b> 7 families built ✅ / Audit 0 violations ✅ /
-        Null rates documented ✅. Gate PASSED.</li>
+        Null rates documented ✅ / OI/LSR exclusion for P3a documented ✅. Gate PASSED.</li>
     </ul>
     """
 

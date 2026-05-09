@@ -317,8 +317,14 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 
 <div class="section">
 <h2>Cost Structure (Round-Trip, 2-Day Hold)</h2>
+<p class="note">
+  <b>Min-slip total</b>: fees + min slippage (2 bps/side) + funding. No ATR scaling.
+  <b>Vol-aware total</b>: same but with vol-aware slippage at 3% ATR (typical D1 bar range).
+  The baseline ~19 bps is achievable in quiet markets with small orders.
+  In practice, 3% ATR gives ~90+ bps slippage per side from the vol-aware formula.
+</p>
 <table>
-<tr><th>Scenario</th><th>Total (bps)</th><th>Entry Fee</th><th>Exit Fee</th><th>Entry Slip</th><th>Exit Slip</th><th>Funding</th><th>Description</th></tr>
+<tr><th>Scenario</th><th>Min-Slip Total (bps)</th><th>Vol-Aware Total (bps)</th><th>Entry Fee</th><th>Exit Fee</th><th>Entry Slip (min)</th><th>Exit Slip (min)</th><th>Funding</th><th>Description</th></tr>
 {cost_rows}
 </table>
 </div>
@@ -326,8 +332,8 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 <div class="section">
 <h2>Key Insights</h2>
 <ul>
-<li>D1 round-trip costs (taker scenario): ~20–30 bps — significantly lower than H1 (typically 35+ bps when overtrading).</li>
-<li>Buy &amp; Hold remains the dominant benchmark on trending markets. DL models must exceed this after costs.</li>
+<li><b>Cost baseline ~19 bps</b> (fees 15 bps + min slippage 4 bps + funding 0.6 bps) for a 2-day hold with no ATR scaling. With typical D1 ATR ~3%, vol-aware slippage adds ~90 bps/side — see table for full breakdown.</li>
+<li><b>Buy &amp; Hold</b> uses funding_rate_override=0 (spot-equivalent benchmark). Real perp BH would incur ~11% annualised funding drag at the default 0.01%/8h rate.</li>
 <li>Momentum 30d captures medium-term trends but underperforms during choppy periods.</li>
 <li>RSI 14d mean-reversion shows mixed results — crypto frequently trends for extended periods.</li>
 <li>MA Cross 50/200 is slow to react on D1 but avoids frequent churning.</li>
@@ -404,13 +410,20 @@ def generate_report(
     btc_traces, dd_btc_traces = _make_traces(all_results.get("BTC/USDT", {}))
     eth_traces, dd_eth_traces = _make_traces(all_results.get("ETH/USDT", {}))
 
-    # Cost table rows
-    cost_df = compute_stress_table(holding_days=2.0, bar_atr_pct=0.03)
+    # Cost table: show both minimum-slippage (fees only) and vol-aware (3% ATR) scenarios.
+    # The 19 bps baseline assumes minimum slippage (quiet market, small order).
+    # The vol-aware column shows realistic costs when market ATR = 3% (typical D1).
+    cost_df_min = compute_stress_table(holding_days=2.0, bar_atr_pct=None)
+    cost_df_vol = compute_stress_table(holding_days=2.0, bar_atr_pct=0.03)
+    # Merge vol-aware total_bps into the min table for comparison
+    vol_totals = {r["scenario"]: r["total_bps"] for r in cost_df_vol.to_dicts()}
     cost_rows_html = ""
-    for row in cost_df.to_dicts():
+    for row in cost_df_min.to_dicts():
+        vol_total = vol_totals.get(row["scenario"], "—")
         cost_rows_html += (
             f"<tr><td><strong>{row['scenario']}</strong></td>"
             f"<td>{row['total_bps']}</td>"
+            f"<td>{vol_total}</td>"
             f"<td>{row['entry_fee_bps']}</td>"
             f"<td>{row['exit_fee_bps']}</td>"
             f"<td>{row['entry_slip_bps']}</td>"
@@ -450,12 +463,17 @@ def _run_baselines_for(symbol: str, df_d1: pl.DataFrame) -> dict[str, dict]:
     results = {}
     for name, strategy in strategies.items():
         logger.info("Running {} on {}", name, symbol)
+        # BuyHold uses funding_rate_override=0 to represent the spot-equivalent benchmark.
+        # A fixed positive rate applied over 5 years would drain cash unrealistically
+        # (real funding averages near zero long-term and can be negative).
+        funding_override: float | None = 0.0 if name == "BuyHold" else None
         engine = PerpBacktestEngine(
             data=df_d1,
             strategy=strategy,  # type: ignore[arg-type]
             config=D1_DIRECTIONAL_COSTS,
             symbol=symbol,
             initial_cash=_INITIAL_CASH,
+            funding_rate_override=funding_override,
         )
         result = engine.run()
         metrics = _compute_metrics(result.equity_curve)

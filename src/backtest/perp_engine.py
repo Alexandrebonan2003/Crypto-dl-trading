@@ -164,9 +164,14 @@ class PerpPortfolio:
                 self._positions[symbol].last_mark_price = price
 
     def equity(self) -> float:
-        """Total portfolio equity: cash + sum(qty × mark_price)."""
-        pos_value = sum(p.qty * p.last_mark_price for p in self._positions.values())
-        return self._cash + pos_value
+        """Total portfolio equity (futures margin account): cash + unrealized PnL.
+
+        In perpetual-futures accounting the notional is NOT deducted from cash on
+        entry — only fees reduce cash.  Equity is therefore the margin balance
+        (cash) plus the running mark-to-market gain/loss on open positions.
+        """
+        unrealized = sum(p.unrealized_pnl for p in self._positions.values())
+        return self._cash + unrealized
 
     def to_snapshot(self, dt: date | None = None) -> PerpPortfolioSnapshot:
         """Capture an immutable portfolio snapshot."""
