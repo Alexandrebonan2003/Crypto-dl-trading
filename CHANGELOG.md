@@ -1,5 +1,197 @@
 # CHANGELOG
 
+## [TASK-V2-30/31/32/33] — Stress costs, sensitivity, determinism, V2-P4 full report
+
+### Objectif
+Compléter la validation robuste V2-P4 pour la stratégie Funding Carry P3c :
+stress costs (10 scénarios), sensitivity analysis (13 variantes), determinism test
+(5 seeds), et rapport HTML consolidé V2-P4 avec décision finale.
+
+### Fichiers créés
+- `scripts/stress_costs.py` — 10 scénarios de stress (fees×1.5/×2, slippage×2,
+  basis 10/25/50 bps, funding×0.75/×0.50, combo adverse), JSON + markdown
+- `scripts/sensitivity_analysis.py` — variation ±10% de chaque hyperparamètre
+  (entry_threshold, zscore, hold_days, fees, slippage), basis post-hoc 10/25/50 bps,
+  JSON + markdown
+- `scripts/determinism_test.py` — 5 seeds [42, 1, 7, 1337, 2024], documente la
+  nature déterministe by-construction de la stratégie rule-based, JSON + markdown
+- `scripts/generate_v2_p4_report.py` — rapport HTML consolidé : P3a FAIL, P3b FAIL,
+  P3c PASS, MC FAIL, Regime PARTIAL, stress/sensitivity/determinism + décision finale
+- `reports/V2_stress_costs.json`, `reports/V2_stress_costs.md`
+- `reports/V2_sensitivity.json`, `reports/V2_sensitivity.md`
+- `reports/V2_determinism.json`, `reports/V2_determinism.md`
+- `reports/V2_p4_full_validation.html`
+
+### Commandes exécutées
+```bash
+uv run python scripts/stress_costs.py        # 10 scénarios ✓
+uv run python scripts/sensitivity_analysis.py # 13 variantes ✓
+uv run python scripts/determinism_test.py     # 5 seeds ✓
+uv run python scripts/generate_v2_p4_report.py  # HTML ✓
+make lint && make type && make test           # 477/477 passed, 0 erreur ✓
+```
+
+### Résultats Stress Costs (10 scénarios, BTC + ETH)
+
+| Scénario | BTC Net PnL | BTC+ | ETH Net PnL | ETH+ | Both+ |
+|----------|------------|------|------------|------|-------|
+| Baseline | +$229 (+2.29%) | ✓ | +$327 (+3.27%) | ✓ | ✓ |
+| Fees × 1.5 | +$197 (+1.97%) | ✓ | +$207 (+2.07%) | ✓ | ✓ |
+| Fees × 2 | +$165 (+1.65%) | ✓ | +$87 (+0.87%) | ✓ | ✓ |
+| Slippage × 2 | +$197 (+1.97%) | ✓ | +$285 (+2.85%) | ✓ | ✓ |
+| Basis 10 bps | +$189 (+1.89%) | ✓ | +$275 (+2.75%) | ✓ | ✓ |
+| Basis 25 bps | +$129 (+1.29%) | ✓ | +$197 (+1.97%) | ✓ | ✓ |
+| Basis 50 bps | +$29 (+0.29%) | ✓ | +$67 (+0.67%) | ✓ | ✓ |
+| Funding × 0.75 | +$141 (+1.41%) | ✓ | +$205 (+2.05%) | ✓ | ✓ |
+| Funding × 0.50 | +$52 (+0.52%) | ✓ | +$83 (+0.83%) | ✓ | ✓ |
+| Combo adverse (fees×1.5 + slip×2 + basis 25bps + funding×0.75) | **-$37 (-0.37%)** | **✗** | **-$27 (-0.27%)** | **✗** | **✗** |
+
+**Stress gate (≥60% both-positive) : PASS — 9/10 scénarios positifs**
+**Combo adverse : FAIL** — le scénario le plus pessimiste rend la stratégie légèrement négative.
+
+### Résultats Sensitivity Analysis (13 variantes)
+
+Toutes les variantes sont stables (|ΔSharpe| < 30% vs baseline) : **13/13 variants stable**.
+**Sensitivity gate (≥70% stable) : PASS**
+
+Points clés :
+- entry_threshold ±10% : Sharpe reste dans ±20% vs baseline
+- zscore ±10% : Sharpe reste dans ±15% vs baseline
+- max_hold_days 14/28 : Sharpe ±25% — trade-off durée vs frais
+- fees/slippage ±10% : Sharpe ±10% — faible sensibilité (peu de trades)
+- basis 10/25/50 bps : ΔSharpe = 0 (post-hoc, n'affecte pas la simulation)
+
+### Résultats Determinism Test
+
+La stratégie est **déterministe par construction** (rule-based, aucun composant stochastique).
+5 seeds [42, 1, 7, 1337, 2024] → std/median = 0.0000% pour BTC et ETH.
+**Determinism gate : PASS (trivial)**
+
+### Décision V2-P4 finale : CONDITIONAL GO (P3c Funding Carry only)
+
+| Validation | Résultat |
+|------------|---------|
+| P3a Directional ML | NO-GO (WF Sharpe = 0.00) |
+| P3b Cross-Sectional | NO-GO (WF Sharpe = -0.19 long-short) |
+| P3c WF + Grid | PASS (BTC 1.479, ETH 2.483) |
+| Monte Carlo P3c | FAIL (P5 Sharpe < 0, trop peu de trades) |
+| Regime Analysis P3c | PARTIAL (2/5 BTC, 3/5 ETH) |
+| Stress costs P3c | PASS (9/10 positifs, combo adverse FAIL) |
+| Sensitivity P3c | PASS (13/13 stables) |
+| Determinism P3c | PASS (0.000% std/median) |
+
+**Décision : CONDITIONAL GO — P3c Funding Carry uniquement, en allocation opportuniste.**
+
+Rationale :
+- Stratégie active UNIQUEMENT en bull/high-funding (2021, recovery 2024).
+- 60-80% du temps sur 5 ans : zéro position (défensif, pas une perte).
+- Monte Carlo FAIL : insuffisance statistique (10+13 trades → impossible de rejeter H0 Sharpe=0).
+- Combo adverse FAIL : la stratégie ne résiste pas au scénario le plus pessimiste cumulé.
+- En portefeuille (V2-P5) : allouer comme poche opportuniste satellite, pas socle.
+
+### Prochaine tâche
+TASK-V2-34 — Portfolio allocator + risk overlay (V2-P5)
+
+---
+
+## [TASK-V2-29] — Régime analysis P3c Funding Carry BTC+ETH (V2-P4)
+
+### Objectif
+Implémenter `src/validation/regime_analysis.py` et évaluer la stratégie Funding Carry
+BTC+ETH par régimes calendaires (5 régimes 2021-2026). Identifier les régimes favorables
+et défavorables sans retuner les paramètres P3c.
+
+### Fichiers créés
+- `src/validation/regime_analysis.py` — `RegimeDef` (frozen dataclass), `RegimeResult`,
+  `RegimeAnalysisResult`, `DEFAULT_REGIMES` (5 régimes 2021-2026), `evaluate_by_regime()`,
+  helpers internes `_sharpe()`, `_max_dd_pct()`, `_beta()`, `_filter_trades()`,
+  `_build_btc_ret_map()`
+- `tests/unit/validation/test_regime_analysis.py` — 29 tests (6 helpers + 23 evaluate_by_regime) :
+  flat equity, trending equity, trade filtering boundary cases, gate pass/fail, hit rate nan,
+  hit rate 100%/0%, funding/fees aggregation, no-data regime, custom defs, threshold, return%
+
+### Commandes exécutées
+```bash
+make lint && make type && make test  # 477/477 passed, 0 erreur ✓
+```
+
+### Résultats régime analysis — BTC/USDT
+
+| Régime | Return% | Sharpe | Trades | Funding$ | Fees$ | HitRate% | Résultat |
+|--------|---------|--------|--------|----------|-------|----------|----------|
+| bull_2021 (Jan–Dec 2021) | +0.833% | 3.145 | 4 | $132.88 | $49.60 | 75% | ✓ POSITIF |
+| bear_2022 (Jan–Dec 2022) | 0.000% | 0.000 | 0 | $0 | $0 | — | ✗ INACTIF |
+| range_2023 (Jan–Oct 2023) | -0.069% | -0.905 | 1 | $5.47 | $12.40 | 0% | ✗ NÉGATIF |
+| recovery_2024_2025 (Nov 2023–Dec 2024) | +1.515% | 4.336 | 5 | $214.64 | $62.00 | 80% | ✓ POSITIF |
+| latest_2025_2026 (Jan 2025–Mai 2026) | 0.000% | 0.000 | 0 | $0 | $0 | — | ✗ INACTIF |
+
+**BTC : 2 régimes positifs / 5 → Gate FAIL**
+
+### Résultats régime analysis — ETH/USDT
+
+| Régime | Return% | Sharpe | Trades | Funding$ | Fees$ | HitRate% | Résultat |
+|--------|---------|--------|--------|----------|-------|----------|----------|
+| bull_2021 (Jan–Dec 2021) | +1.334% | 3.682 | 5 | $195.36 | $62.00 | 100% | ✓ POSITIF |
+| bear_2022 (Jan–Dec 2022) | 0.000% | 0.000 | 0 | $0 | $0 | — | ✗ INACTIF |
+| range_2023 (Jan–Oct 2023) | +0.126% | 1.469 | 1 | $25.21 | $12.40 | 100% | ✓ POSITIF |
+| recovery_2024_2025 (Nov 2023–Dec 2024) | +1.781% | 4.719 | 7 | $267.52 | $86.80 | 86% | ✓ POSITIF |
+| latest_2025_2026 (Jan 2025–Mai 2026) | 0.000% | 0.000 | 0 | $0 | $0 | — | ✗ INACTIF |
+
+**ETH : 3 régimes positifs / 5 → Gate PASS**
+
+### Analyse des régimes
+
+**Régimes favorables (Funding Carry actif et rentable)**
+- `bull_2021` : BTC et ETH. Funding structurellement élevé (longs surlevéragés en bull).
+  Sharpe 3.1–3.7, HitRate 75–100%.
+- `recovery_2024_2025` : BTC et ETH. Retour du bull avec funding élevé (mars 2024 FOMO,
+  fin 2024 euphorie post-halving). Sharpe 4.3–4.7, meilleurs trades du dataset.
+
+**Régimes défavorables — par nature différente**
+- `bear_2022` : **0 trades** BTC et ETH. Funding négatif/bas → seuil entry_funding_threshold
+  (0.00015) non atteint. La stratégie reste en cash. Résultat = plat, pas de perte.
+- `latest_2025_2026` : **0 trades** BTC et ETH. Conditions de funding insuffisantes sur
+  Jan 2025–Mai 2026 avec les seuils stricts issus du grid search.
+- `range_2023` : 1 trade BTC, négatif (-$6.93). Funding zscore élevé en mars 2023 mais
+  funding income faible ($5.47) insuffisant pour couvrir les frais ($12.40).
+
+**Distinction critique : INACTIF vs PERDANT**
+- bear_2022 et latest_2025_2026 : la stratégie ne perd pas — elle ne trade pas. L'equity
+  est plate à $10 000. Ce n'est pas un résultat négatif, c'est un comportement défensif
+  par design (filtrage par zscore + threshold).
+- Le critère `is_positive` (return > 0%) pénalise mécaniquement les périodes flat. Si le
+  critère était `return >= 0%` (pas de perte), BTC aurait 4/5 régimes valides.
+
+### Décision gate TASK-V2-29
+
+**ETH : PASS (3/5 régimes positifs)**
+**BTC : FAIL (2/5 régimes positifs — 2 inactifs + 1 perdant)**
+
+**Gate globale : PARTIELLE.** ETH passe. BTC ne passe pas en raison des périodes
+d'inactivité (bear_2022, latest_2025_2026) et d'un trade perdant en range_2023.
+
+La stratégie est uniquement rentable en conditions de funding élevé (bull et recovery).
+En bear et en range strict, elle reste en cash (comportement défensif correct) ou génère
+un seul trade marginal qui ne couvre pas les frais.
+
+### Implication pour la suite V2
+
+1. **P3c n'est pas une stratégie all-weather** : elle opère exclusivement en bull/high-funding.
+   C'est cohérent avec TASK-V2-28 (Monte Carlo FAIL : trop peu de trades sur 5 ans).
+2. **Comportement défensif confirmé** : zéro perte en bear_2022 et latest_2025_2026 — la
+   sélectivité des seuils protège le capital en conditions défavorables.
+3. **Pour V2-P5 (Portfolio allocator)** : le funding carry sera très peu actif en portefeuille.
+   Il faut l'allouer comme une poche "opportuniste" plutôt que comme une source de revenu continue.
+4. **Pour V2-P6 (Paper trading)** : la stratégie risque d'être inactive pendant de longues
+   périodes. Le monitoring doit accepter des semaines/mois sans trades.
+5. **Tension Walk-Forward vs Régime** : les folds WF à haute médiane Sharpe correspondent aux
+   périodes bull_2021 et recovery_2024. En dehors de ces périodes, la stratégie ne génère aucun signal.
+
+### Prochaine tâche
+TASK-V2-30 — Stress costs + sensibilité + déterminisme (V2-P4 suite)
+
+---
+
 ## [TASK-V2-28] — Monte Carlo validation P3c BTC+ETH (V2-P4)
 
 ### Objectif

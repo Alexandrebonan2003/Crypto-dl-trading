@@ -1,0 +1,483 @@
+{
+  "scenarios": {
+    "baseline": {
+      "label": "Baseline (no stress)",
+      "params": {
+        "fee_multiplier": 1.0,
+        "slippage_multiplier": 1.0,
+        "funding_multiplier": 1.0,
+        "basis_adverse_bps": 0.0
+      },
+      "symbols": {
+        "BTC/USDT": {
+          "n_trades": 10,
+          "total_funding_income_usd": 352.99,
+          "total_fees_usd": 124.0,
+          "adverse_basis_cost_usd": 0.0,
+          "net_pnl_usd": 228.99,
+          "total_return_pct": 2.29,
+          "sharpe_approx": 2.284,
+          "max_dd_pct": -0.21,
+          "positive": true,
+          "round_trip_bps": 31.0
+        },
+        "ETH/USDT": {
+          "n_trades": 13,
+          "total_funding_income_usd": 488.1,
+          "total_fees_usd": 161.2,
+          "adverse_basis_cost_usd": 0.0,
+          "net_pnl_usd": 326.9,
+          "total_return_pct": 3.27,
+          "sharpe_approx": 2.703,
+          "max_dd_pct": -0.21,
+          "positive": true,
+          "round_trip_bps": 31.0
+        }
+      },
+      "both_positive": true
+    },
+    "fees_1.5x": {
+      "label": "Fees \u00d7 1.5",
+      "params": {
+        "fee_multiplier": 1.5,
+        "slippage_multiplier": 1.0,
+        "funding_multiplier": 1.0,
+        "basis_adverse_bps": 0.0
+      },
+      "symbols": {
+        "BTC/USDT": {
+          "n_trades": 10,
+          "total_funding_income_usd": 352.99,
+          "total_fees_usd": 170.0,
+          "adverse_basis_cost_usd": 0.0,
+          "net_pnl_usd": 182.99,
+          "total_return_pct": 1.83,
+          "sharpe_approx": 1.597,
+          "max_dd_pct": -0.3,
+          "positive": true,
+          "round_trip_bps": 42.5
+        },
+        "ETH/USDT": {
+          "n_trades": 13,
+          "total_funding_income_usd": 488.1,
+          "total_fees_usd": 221.0,
+          "adverse_basis_cost_usd": 0.0,
+          "net_pnl_usd": 267.1,
+          "total_return_pct": 2.67,
+          "sharpe_approx": 2.017,
+          "max_dd_pct": -0.3,
+          "positive": true,
+          "round_trip_bps": 42.5
+        }
+      },
+      "both_positive": true
+    },
+    "fees_2x": {
+      "label": "Fees \u00d7 2",
+      "params": {
+        "fee_multiplier": 2.0,
+        "slippage_multiplier": 1.0,
+        "funding_multiplier": 1.0,
+        "basis_adverse_bps": 0.0
+      },
+      "symbols": {
+        "BTC/USDT": {
+          "n_trades": 10,
+          "total_funding_income_usd": 352.99,
+          "total_fees_usd": 216.0,
+          "adverse_basis_cost_usd": 0.0,
+          "net_pnl_usd": 136.99,
+          "total_return_pct": 1.37,
+          "sharpe_approx": 1.041,
+          "max_dd_pct": -0.39,
+          "positive": true,
+          "round_trip_bps": 54.0
+        },
+        "ETH/USDT": {
+          "n_trades": 13,
+          "total_funding_income_usd": 488.1,
+          "total_fees_usd": 280.8,
+          "adverse_basis_cost_usd": 0.0,
+          "net_pnl_usd": 207.3,
+          "total_return_pct": 2.07,
+          "sharpe_approx": 1.401,
+          "max_dd_pct": -0.39,
+          "positive": true,
+          "round_trip_bps": 54.0
+        }
+      },
+      "both_positive": true
+    },
+    "slippage_2x": {
+      "label": "Slippage \u00d7 2",
+      "params": {
+        "fee_multiplier": 1.0,
+        "slippage_multiplier": 2.0,
+        "funding_multiplier": 1.0,
+        "basis_adverse_bps": 0.0
+      },
+      "symbols": {
+        "BTC/USDT": {
+          "n_trades": 10,
+          "total_funding_income_usd": 352.99,
+          "total_fees_usd": 156.0,
+          "adverse_basis_cost_usd": 0.0,
+          "net_pnl_usd": 196.99,
+          "total_return_pct": 1.97,
+          "sharpe_approx": 1.793,
+          "max_dd_pct": -0.27,
+          "positive": true,
+          "round_trip_bps": 39.0
+        },
+        "ETH/USDT": {
+          "n_trades": 13,
+          "total_funding_income_usd": 488.1,
+          "total_fees_usd": 202.8,
+          "adverse_basis_cost_usd": 0.0,
+          "net_pnl_usd": 285.3,
+          "total_return_pct": 2.85,
+          "sharpe_approx": 2.221,
+          "max_dd_pct": -0.27,
+          "positive": true,
+          "round_trip_bps": 39.0
+        }
+      },
+      "both_positive": true
+    },
+    "basis_10bps": {
+      "label": "Basis adverse 10 bps",
+      "params": {
+        "fee_multiplier": 1.0,
+        "slippage_multiplier": 1.0,
+        "funding_multiplier": 1.0,
+        "basis_adverse_bps": 10.0
+      },
+      "symbols": {
+        "BTC/USDT": {
+          "n_trades": 10,
+          "total_funding_income_usd": 352.99,
+          "total_fees_usd": 124.0,
+          "adverse_basis_cost_usd": 40.0,
+          "net_pnl_usd": 188.99,
+          "total_return_pct": 1.89,
+          "sharpe_approx": 2.284,
+          "max_dd_pct": -0.21,
+          "positive": true,
+          "round_trip_bps": 31.0
+        },
+        "ETH/USDT": {
+          "n_trades": 13,
+          "total_funding_income_usd": 488.1,
+          "total_fees_usd": 161.2,
+          "adverse_basis_cost_usd": 52.0,
+          "net_pnl_usd": 274.9,
+          "total_return_pct": 2.75,
+          "sharpe_approx": 2.703,
+          "max_dd_pct": -0.21,
+          "positive": true,
+          "round_trip_bps": 31.0
+        }
+      },
+      "both_positive": true
+    },
+    "basis_25bps": {
+      "label": "Basis adverse 25 bps",
+      "params": {
+        "fee_multiplier": 1.0,
+        "slippage_multiplier": 1.0,
+        "funding_multiplier": 1.0,
+        "basis_adverse_bps": 25.0
+      },
+      "symbols": {
+        "BTC/USDT": {
+          "n_trades": 10,
+          "total_funding_income_usd": 352.99,
+          "total_fees_usd": 124.0,
+          "adverse_basis_cost_usd": 100.0,
+          "net_pnl_usd": 128.99,
+          "total_return_pct": 1.29,
+          "sharpe_approx": 2.284,
+          "max_dd_pct": -0.21,
+          "positive": true,
+          "round_trip_bps": 31.0
+        },
+        "ETH/USDT": {
+          "n_trades": 13,
+          "total_funding_income_usd": 488.1,
+          "total_fees_usd": 161.2,
+          "adverse_basis_cost_usd": 130.0,
+          "net_pnl_usd": 196.9,
+          "total_return_pct": 1.97,
+          "sharpe_approx": 2.703,
+          "max_dd_pct": -0.21,
+          "positive": true,
+          "round_trip_bps": 31.0
+        }
+      },
+      "both_positive": true
+    },
+    "basis_50bps": {
+      "label": "Basis adverse 50 bps",
+      "params": {
+        "fee_multiplier": 1.0,
+        "slippage_multiplier": 1.0,
+        "funding_multiplier": 1.0,
+        "basis_adverse_bps": 50.0
+      },
+      "symbols": {
+        "BTC/USDT": {
+          "n_trades": 10,
+          "total_funding_income_usd": 352.99,
+          "total_fees_usd": 124.0,
+          "adverse_basis_cost_usd": 200.0,
+          "net_pnl_usd": 28.99,
+          "total_return_pct": 0.29,
+          "sharpe_approx": 2.284,
+          "max_dd_pct": -0.21,
+          "positive": true,
+          "round_trip_bps": 31.0
+        },
+        "ETH/USDT": {
+          "n_trades": 13,
+          "total_funding_income_usd": 488.1,
+          "total_fees_usd": 161.2,
+          "adverse_basis_cost_usd": 260.0,
+          "net_pnl_usd": 66.9,
+          "total_return_pct": 0.67,
+          "sharpe_approx": 2.703,
+          "max_dd_pct": -0.21,
+          "positive": true,
+          "round_trip_bps": 31.0
+        }
+      },
+      "both_positive": true
+    },
+    "funding_75pct": {
+      "label": "Funding received \u00d7 0.75",
+      "params": {
+        "fee_multiplier": 1.0,
+        "slippage_multiplier": 1.0,
+        "funding_multiplier": 0.75,
+        "basis_adverse_bps": 0.0
+      },
+      "symbols": {
+        "BTC/USDT": {
+          "n_trades": 10,
+          "total_funding_income_usd": 264.74,
+          "total_fees_usd": 124.0,
+          "adverse_basis_cost_usd": 0.0,
+          "net_pnl_usd": 140.74,
+          "total_return_pct": 1.41,
+          "sharpe_approx": 1.661,
+          "max_dd_pct": -0.22,
+          "positive": true,
+          "round_trip_bps": 31.0
+        },
+        "ETH/USDT": {
+          "n_trades": 13,
+          "total_funding_income_usd": 366.07,
+          "total_fees_usd": 161.2,
+          "adverse_basis_cost_usd": 0.0,
+          "net_pnl_usd": 204.87,
+          "total_return_pct": 2.05,
+          "sharpe_approx": 2.084,
+          "max_dd_pct": -0.22,
+          "positive": true,
+          "round_trip_bps": 31.0
+        }
+      },
+      "both_positive": true
+    },
+    "funding_50pct": {
+      "label": "Funding received \u00d7 0.50",
+      "params": {
+        "fee_multiplier": 1.0,
+        "slippage_multiplier": 1.0,
+        "funding_multiplier": 0.5,
+        "basis_adverse_bps": 0.0
+      },
+      "symbols": {
+        "BTC/USDT": {
+          "n_trades": 10,
+          "total_funding_income_usd": 176.49,
+          "total_fees_usd": 124.0,
+          "adverse_basis_cost_usd": 0.0,
+          "net_pnl_usd": 52.49,
+          "total_return_pct": 0.52,
+          "sharpe_approx": 0.727,
+          "max_dd_pct": -0.23,
+          "positive": true,
+          "round_trip_bps": 31.0
+        },
+        "ETH/USDT": {
+          "n_trades": 13,
+          "total_funding_income_usd": 244.05,
+          "total_fees_usd": 161.2,
+          "adverse_basis_cost_usd": 0.0,
+          "net_pnl_usd": 82.85,
+          "total_return_pct": 0.83,
+          "sharpe_approx": 1.031,
+          "max_dd_pct": -0.23,
+          "positive": true,
+          "round_trip_bps": 31.0
+        }
+      },
+      "both_positive": true
+    },
+    "combo_adverse": {
+      "label": "Combo: fees\u00d71.5 + slippage\u00d72 + basis 25bps + funding\u00d70.75",
+      "params": {
+        "fee_multiplier": 1.5,
+        "slippage_multiplier": 2.0,
+        "funding_multiplier": 0.75,
+        "basis_adverse_bps": 25.0
+      },
+      "symbols": {
+        "BTC/USDT": {
+          "n_trades": 10,
+          "total_funding_income_usd": 264.74,
+          "total_fees_usd": 202.0,
+          "adverse_basis_cost_usd": 100.0,
+          "net_pnl_usd": -37.26,
+          "total_return_pct": -0.37,
+          "sharpe_approx": 0.546,
+          "max_dd_pct": -0.37,
+          "positive": false,
+          "round_trip_bps": 50.5
+        },
+        "ETH/USDT": {
+          "n_trades": 13,
+          "total_funding_income_usd": 366.07,
+          "total_fees_usd": 262.6,
+          "adverse_basis_cost_usd": 130.0,
+          "net_pnl_usd": -26.53,
+          "total_return_pct": -0.27,
+          "sharpe_approx": 0.814,
+          "max_dd_pct": -0.37,
+          "positive": false,
+          "round_trip_bps": 50.5
+        }
+      },
+      "both_positive": false
+    }
+  },
+  "summary": [
+    {
+      "scenario": "baseline",
+      "label": "Baseline (no stress)",
+      "btc_pnl": 228.99,
+      "btc_return_pct": 2.29,
+      "btc_positive": true,
+      "eth_pnl": 326.9,
+      "eth_return_pct": 3.27,
+      "eth_positive": true,
+      "both_positive": true
+    },
+    {
+      "scenario": "fees_1.5x",
+      "label": "Fees \u00d7 1.5",
+      "btc_pnl": 182.99,
+      "btc_return_pct": 1.83,
+      "btc_positive": true,
+      "eth_pnl": 267.1,
+      "eth_return_pct": 2.67,
+      "eth_positive": true,
+      "both_positive": true
+    },
+    {
+      "scenario": "fees_2x",
+      "label": "Fees \u00d7 2",
+      "btc_pnl": 136.99,
+      "btc_return_pct": 1.37,
+      "btc_positive": true,
+      "eth_pnl": 207.3,
+      "eth_return_pct": 2.07,
+      "eth_positive": true,
+      "both_positive": true
+    },
+    {
+      "scenario": "slippage_2x",
+      "label": "Slippage \u00d7 2",
+      "btc_pnl": 196.99,
+      "btc_return_pct": 1.97,
+      "btc_positive": true,
+      "eth_pnl": 285.3,
+      "eth_return_pct": 2.85,
+      "eth_positive": true,
+      "both_positive": true
+    },
+    {
+      "scenario": "basis_10bps",
+      "label": "Basis adverse 10 bps",
+      "btc_pnl": 188.99,
+      "btc_return_pct": 1.89,
+      "btc_positive": true,
+      "eth_pnl": 274.9,
+      "eth_return_pct": 2.75,
+      "eth_positive": true,
+      "both_positive": true
+    },
+    {
+      "scenario": "basis_25bps",
+      "label": "Basis adverse 25 bps",
+      "btc_pnl": 128.99,
+      "btc_return_pct": 1.29,
+      "btc_positive": true,
+      "eth_pnl": 196.9,
+      "eth_return_pct": 1.97,
+      "eth_positive": true,
+      "both_positive": true
+    },
+    {
+      "scenario": "basis_50bps",
+      "label": "Basis adverse 50 bps",
+      "btc_pnl": 28.99,
+      "btc_return_pct": 0.29,
+      "btc_positive": true,
+      "eth_pnl": 66.9,
+      "eth_return_pct": 0.67,
+      "eth_positive": true,
+      "both_positive": true
+    },
+    {
+      "scenario": "funding_75pct",
+      "label": "Funding received \u00d7 0.75",
+      "btc_pnl": 140.74,
+      "btc_return_pct": 1.41,
+      "btc_positive": true,
+      "eth_pnl": 204.87,
+      "eth_return_pct": 2.05,
+      "eth_positive": true,
+      "both_positive": true
+    },
+    {
+      "scenario": "funding_50pct",
+      "label": "Funding received \u00d7 0.50",
+      "btc_pnl": 52.49,
+      "btc_return_pct": 0.52,
+      "btc_positive": true,
+      "eth_pnl": 82.85,
+      "eth_return_pct": 0.83,
+      "eth_positive": true,
+      "both_positive": true
+    },
+    {
+      "scenario": "combo_adverse",
+      "label": "Combo: fees\u00d71.5 + slippage\u00d72 + basis 25bps + funding\u00d70.75",
+      "btc_pnl": -37.26,
+      "btc_return_pct": -0.37,
+      "btc_positive": false,
+      "eth_pnl": -26.53,
+      "eth_return_pct": -0.27,
+      "eth_positive": false,
+      "both_positive": false
+    }
+  ],
+  "pass_fail": {
+    "n_scenarios": 10,
+    "n_pass_both_positive": 9,
+    "n_fail": 1,
+    "stress_gate_pass": true,
+    "critical_combo_adverse_pass": false
+  }
+}

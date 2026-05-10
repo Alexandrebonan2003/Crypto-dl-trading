@@ -1,0 +1,133 @@
+{
+  "design_note": "The funding carry strategy is rule-based with zero stochastic components. Seeds are recorded in metadata but do NOT affect any computation. All runs produce bit-for-bit identical outputs.",
+  "seeds_tested": [
+    42,
+    1,
+    7,
+    1337,
+    2024
+  ],
+  "symbols": {
+    "BTC/USDT": {
+      "runs": [
+        {
+          "seed": 42,
+          "n_trades": 10,
+          "net_pnl_usd": 228.9892,
+          "total_funding_income_usd": 352.9892,
+          "total_fees_usd": 124.0,
+          "final_equity": 10228.9892
+        },
+        {
+          "seed": 1,
+          "n_trades": 10,
+          "net_pnl_usd": 228.9892,
+          "total_funding_income_usd": 352.9892,
+          "total_fees_usd": 124.0,
+          "final_equity": 10228.9892
+        },
+        {
+          "seed": 7,
+          "n_trades": 10,
+          "net_pnl_usd": 228.9892,
+          "total_funding_income_usd": 352.9892,
+          "total_fees_usd": 124.0,
+          "final_equity": 10228.9892
+        },
+        {
+          "seed": 1337,
+          "n_trades": 10,
+          "net_pnl_usd": 228.9892,
+          "total_funding_income_usd": 352.9892,
+          "total_fees_usd": 124.0,
+          "final_equity": 10228.9892
+        },
+        {
+          "seed": 2024,
+          "n_trades": 10,
+          "net_pnl_usd": 228.9892,
+          "total_funding_income_usd": 352.9892,
+          "total_fees_usd": 124.0,
+          "final_equity": 10228.9892
+        }
+      ],
+      "analysis": {
+        "all_identical": true,
+        "pnl_values": [
+          228.9892,
+          228.9892,
+          228.9892,
+          228.9892,
+          228.9892
+        ],
+        "pnl_std": 0.0,
+        "pnl_median": 228.9892,
+        "pnl_std_over_median_pct": 0.0
+      }
+    },
+    "ETH/USDT": {
+      "runs": [
+        {
+          "seed": 42,
+          "n_trades": 13,
+          "net_pnl_usd": 326.89516,
+          "total_funding_income_usd": 488.09516,
+          "total_fees_usd": 161.2,
+          "final_equity": 10326.89516
+        },
+        {
+          "seed": 1,
+          "n_trades": 13,
+          "net_pnl_usd": 326.89516,
+          "total_funding_income_usd": 488.09516,
+          "total_fees_usd": 161.2,
+          "final_equity": 10326.89516
+        },
+        {
+          "seed": 7,
+          "n_trades": 13,
+          "net_pnl_usd": 326.89516,
+          "total_funding_income_usd": 488.09516,
+          "total_fees_usd": 161.2,
+          "final_equity": 10326.89516
+        },
+        {
+          "seed": 1337,
+          "n_trades": 13,
+          "net_pnl_usd": 326.89516,
+          "total_funding_income_usd": 488.09516,
+          "total_fees_usd": 161.2,
+          "final_equity": 10326.89516
+        },
+        {
+          "seed": 2024,
+          "n_trades": 13,
+          "net_pnl_usd": 326.89516,
+          "total_funding_income_usd": 488.09516,
+          "total_fees_usd": 161.2,
+          "final_equity": 10326.89516
+        }
+      ],
+      "analysis": {
+        "all_identical": true,
+        "pnl_values": [
+          326.89516,
+          326.89516,
+          326.89516,
+          326.89516,
+          326.89516
+        ],
+        "pnl_std": 0.0,
+        "pnl_median": 326.89516,
+        "pnl_std_over_median_pct": 0.0
+      }
+    }
+  },
+  "determinism_confirmed": true,
+  "std_over_median_pct": {
+    "BTC/USDT": 0.0,
+    "ETH/USDT": 0.0
+  },
+  "determinism_gate_pass": true,
+  "note": "Expected std/median = 0.000% because no random component exists. Gate threshold set at <25% for resilience, but 0% is the expected value."
+}
