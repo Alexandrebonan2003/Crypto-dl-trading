@@ -1,5 +1,88 @@
 # CHANGELOG
 
+## [TASK-V2-34/35/36] — Portfolio allocator, risk overlay, V2-P5 report + README update
+
+### Objectif
+Implémenter V2-P5 complet : `OpportunisticCarryAllocator` (P3c seul éligible, P3a/P3b exclus
+par whitelist), `RiskOverlay` (edge gate 50 bps, basis guard, circuit breakers DD 4%/10%/20%),
+backtest P5 avec overlay, rapport HTML, et mise à jour README.
+
+### Contexte V2-P4
+- P3a Directional ML : NO-GO (Sharpe WF = 0.00)
+- P3b Cross-Sectional : NO-GO (Sharpe WF = -0.19 long-short)
+- P3c Funding Carry : CONDITIONAL GO (BTC médiane 1.479, ETH médiane 2.483)
+- Décision : allocation opportuniste satellite uniquement. Paramètres P3c figés et non-retunable.
+
+### Fichiers créés
+- `src/portfolio/__init__.py` — package init
+- `src/portfolio/allocator.py` — `AllocatorConfig` (frozen dataclass), `PairAllocation`,
+  `AllocationDecision`, `OpportunisticCarryAllocator.decide()`, `_check_rejection()`,
+  `AllocationStrategyName = Literal["funding_carry"]`
+- `src/portfolio/risk_overlay.py` — `RiskOverlayConfig`, `TradeProposal`, `OverlayDecision`,
+  `PortfolioRiskState`, `RiskOverlay.evaluate()`, `RiskOverlay.check_circuit_breakers()`
+- `tests/unit/portfolio/__init__.py`
+- `tests/unit/portfolio/test_allocator.py` — 8 tests (cash par défaut, signal valide approuvé,
+  stratégie non-autorisée rejetée, symbol déjà ouvert, max_pairs, deux signaux approuvés,
+  cash_buffer, max_notional_for_equity)
+- `tests/unit/portfolio/test_risk_overlay.py` — 13 tests (proposal propre approuvé, halted,
+  daily_dd, weekly_dd, total_dd, notional_exceeds_cap, max_pairs, exposure_budget, basis_too_wide,
+  insufficient_edge, expected_edge_computed, circuit_breakers none, circuit_breakers daily)
+- `scripts/backtest_p5_allocator.py` — run P3c FundingCarryEngine sur période complète,
+  évaluation overlay par trade, walk-forward 8 folds, sortie `reports/v2_p5_results.json`
+- `scripts/generate_v2_p5_report.py` — rapport HTML complet V2-P5 :
+  contexte P4, règles allocator, règles overlay, résultats P3c avec overlay, analyse rejections,
+  stress summary, limitations, décision gate
+
+### Fichiers modifiés
+- `README.md` — réécriture complète reflétant l'état V2 actuel : V1/V1.5 stable,
+  V2 actif, P3a/P3b no-go, P3c conditional go, V2-P5 PASS, bilan honnête
+
+### Résultats backtest P5 (paramètres P3c figés : rate=0.00015, z=1.5, hold=21)
+
+| Symbole | Trades acceptés | Trades rejetés | Net PnL | Return | MaxDD | % Cash | Median Sharpe WF |
+|---------|----------------|----------------|---------|--------|-------|--------|-----------------|
+| BTC/USDT | 10 | 0 | +$228.99 | +2.29% | -0.21% | 91.4% | 1.479 |
+| ETH/USDT | 13 | 0 | +$326.90 | +3.27% | -0.21% | 91.9% | 2.483 |
+
+**0 rejections** : les seuils P3c validés (funding ≥ 0.00015, zscore ≥ 1.5) satisfont
+naturellement le gate edge overlay (≥50 bps nets). Les circuit breakers ne sont pas déclenchés
+sur la période testée (MaxDD = -0.21%).
+
+### Règles allocator (OpportunisticCarryAllocator)
+- `allowed_strategies = ("funding_carry",)` — P3a/P3b exclus par whitelist
+- `max_notional_per_pair_pct = 0.40` — max 40% equity par paire
+- `max_total_exposure_pct = 0.80` — max 80% equity déployé total
+- `max_open_pairs = 2` — max 2 paires simultanées (BTC + ETH)
+- `cash_buffer_pct = 0.10` — 10% cash minimum toujours conservé
+
+### Règles risk overlay (RiskOverlay)
+- `max_notional_per_pair_usd = 5000` — cap absolu par paire
+- `min_funding_edge_net_bps = 50.0` — edge net minimum = funding_bps − coûts ≥ 50 bps
+- `max_basis_buffer_bps = 25.0` — basis spot/perp adverse max à l'entrée
+- Circuit breakers :
+  - `daily_drawdown_halt_pct = 0.04` — perte journalière >4% bloque les nouvelles entrées
+  - `weekly_drawdown_halt_pct = 0.10` — perte hebdomadaire >10%
+  - `total_drawdown_halt_pct = 0.20` — drawdown total depuis le pic >20% (halt complet)
+
+### Gate V2-P5 : PASS
+
+- BTC : accepted > 0 ✓, net_pnl > 0 ✓
+- ETH : accepted > 0 ✓, net_pnl > 0 ✓
+- 0 rejections overlay sur les 5 ans (seuils P3c naturellement compatibles)
+
+### Commandes exécutées
+```bash
+make lint && make type && make test       # 498/498 passed, 0 erreur ✓
+uv run python scripts/backtest_p5_allocator.py     # v2_p5_results.json ✓
+uv run python scripts/generate_v2_p5_report.py     # V2_p5_allocator_risk_overlay.html ✓
+```
+
+### Prochaine tâche
+V2-P6 Paper trading — non démarré (décision conditionnelle post-P5). V2-P5 est le dernier
+livrable committé. Le projet V2 est stable dans son état CONDITIONAL GO.
+
+---
+
 ## [TASK-V2-30/31/32/33] — Stress costs, sensitivity, determinism, V2-P4 full report
 
 ### Objectif
