@@ -44,8 +44,8 @@ CAPITAL_PER_PAIR = 4_000.0  # 40% of capital per pair
 
 CARRY_CONFIG = FundingCarryConfig(
     signal=FundingCarrySignalConfig(
-        entry_funding_threshold=0.0001,
-        entry_zscore_threshold=1.0,
+        entry_funding_threshold=0.00015,  # grid-search optimised (was 0.0001)
+        entry_zscore_threshold=1.5,       # grid-search optimised (was 1.0)
         exit_funding_threshold=0.0,
         exit_zscore_threshold=0.0,
         max_hold_days=21,
@@ -100,9 +100,11 @@ def build_folds(
 
     Returns list of (train_df, test_df, test_start_str, test_end_str).
     Training is expanding (all data before test window).
+    test_end is capped at the last date in the data to avoid phantom future folds.
     """
     dates = df["ts"].sort()
-    total_days = (dates[-1] - dates[0]).total_seconds() / 86400
+    last_date = dates[-1]
+    total_days = (last_date - dates[0]).total_seconds() / 86400
     fold_size = int(total_days / n_folds)
     min_train = 180  # days minimum train
 
@@ -111,9 +113,9 @@ def build_folds(
 
     for f in range(n_folds):
         test_start = start_dt + timedelta(days=min_train + f * fold_size)
-        test_end = test_start + timedelta(days=fold_size)
+        test_end = min(test_start + timedelta(days=fold_size), last_date)
 
-        if test_start >= dates[-1]:
+        if test_start >= last_date:
             break
 
         train_df = df.filter(pl.col("ts") < test_start)
@@ -185,6 +187,70 @@ def compute_beta_vs_btc(
 
 
 # ---------------------------------------------------------------------------
+# Basis stress test
+# ---------------------------------------------------------------------------
+
+
+def compute_basis_stress(
+    trades: list,
+    initial_cash: float,
+    capital_per_pair: float,
+    basis_bps_levels: list[float] | None = None,
+) -> dict:
+    """Post-hoc adverse basis stress on completed trades.
+
+    Models the scenario where the perp trades at a premium over spot at exit
+    (contango widening during hold).  For a SHORT perp position, buying back at
+    a higher-than-spot price is adverse.
+
+    ``adverse_cost_per_trade = basis_bps / 10_000 × notional``
+
+    Args:
+        trades: Completed trade records (TradeRecord instances).
+        initial_cash: Starting portfolio cash for return normalisation.
+        capital_per_pair: Notional per pair trade.
+        basis_bps_levels: Adverse basis scenarios in bps.
+
+    Returns:
+        Dict with per-scenario net PnL, return, and breakeven info.
+    """
+    if basis_bps_levels is None:
+        basis_bps_levels = [10.0, 25.0, 50.0]
+
+    n_trades = len(trades)
+    total_notional = n_trades * capital_per_pair
+    base_net_pnl = sum(t.net_pnl for t in trades)
+    base_return_pct = base_net_pnl / initial_cash * 100.0
+
+    scenarios = {}
+    for bps in basis_bps_levels:
+        adverse_cost = total_notional * bps / 10_000
+        stressed_net = base_net_pnl - adverse_cost
+        scenarios[f"{int(bps)}bps"] = {
+            "adverse_cost_usd": round(adverse_cost, 2),
+            "stressed_net_pnl_usd": round(stressed_net, 2),
+            "stressed_return_pct": round(stressed_net / initial_cash * 100, 2),
+            "still_positive": stressed_net > 0,
+        }
+
+    # Breakeven: how many bps of basis brings net PnL to zero
+    if n_trades > 0 and total_notional > 0:
+        breakeven_bps = base_net_pnl / total_notional * 10_000
+    else:
+        breakeven_bps = float("nan")
+
+    return {
+        "n_trades": n_trades,
+        "total_notional_usd": round(total_notional, 2),
+        "base_net_pnl_usd": round(base_net_pnl, 2),
+        "base_return_pct": round(base_return_pct, 2),
+        "breakeven_basis_bps": round(breakeven_bps, 1) if not np.isnan(breakeven_bps) else None,
+        "scenarios": scenarios,
+        "assumption": "adverse basis applied only at EXIT, entry basis=0 (worst case for short perp)",
+    }
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -209,9 +275,11 @@ def run_backtest() -> dict:
                      + CARRY_CONFIG.pair.perp_taker_fee_bps
                      + 2 * CARRY_CONFIG.pair.slippage_bps)
             ),
+            "basis_assumption": "perp_price == spot_price at entry and exit (basis=0)",
         },
         "full_period": {},
         "walk_forward": {},
+        "basis_stress": {},
         "gate_check": {},
     }
 
@@ -239,10 +307,12 @@ def run_backtest() -> dict:
         pct_pos_fund = n_pos_fund / max(len(trades), 1)
         avg_hold = float(np.mean([t.hold_days for t in trades])) if trades else 0.0
 
+        net_pnl_full = sum(t.net_pnl for t in trades)
         all_results["full_period"][symbol] = {
             "sharpe": round(sharpe_full, 3),
             "max_dd_pct": round(maxdd_full * 100, 2),
             "total_return_pct": round(total_return * 100, 2),
+            "net_pnl_usd": round(net_pnl_full, 2),
             "beta_vs_btc": round(beta_full, 3),
             "n_trades": len(trades),
             "pct_positive_funding": round(pct_pos_fund * 100, 1),
@@ -252,7 +322,20 @@ def run_backtest() -> dict:
             "spot_pnl_usd": round(sum(t.spot_pnl for t in trades), 2),
             "perp_pnl_usd": round(sum(t.perp_pnl for t in trades), 2),
             "funding_pnl_usd": round(result_full.total_funding_income, 2),
+            "return_note": (
+                f"Return on total capital (${INITIAL_CASH:.0f}), "
+                f"not on deployed capital (${CAPITAL_PER_PAIR:.0f}/pair). "
+                "Basis assumption: perp=spot at entry and exit."
+            ),
         }
+
+        # Basis stress test (post-hoc)
+        all_results["basis_stress"][symbol] = compute_basis_stress(
+            trades=trades,
+            initial_cash=INITIAL_CASH,
+            capital_per_pair=CAPITAL_PER_PAIR,
+            basis_bps_levels=[10.0, 25.0, 50.0],
+        )
 
         logger.info(
             "{} full: Sharpe={:.2f} MaxDD={:.1f}% Return={:.1f}% "

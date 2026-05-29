@@ -35,6 +35,7 @@ def generate_report(results_path: Path, output_path: Path) -> None:
     gate = data["gate_check"]
     full = data["full_period"]
     wf = data["walk_forward"]
+    basis_stress = data.get("basis_stress", {})
 
     overall_pass = gate["overall_pass"]
     gate_color = _GATE_COLOR["pass"] if overall_pass else _GATE_COLOR["fail"]
@@ -100,6 +101,7 @@ def generate_report(results_path: Path, output_path: Path) -> None:
             <td style="color:{sp_color}">{sp if sp else 'N/A'}</td>
             <td>{fp.get('sharpe', 0):.2f}</td>
             <td>{fp.get('total_return_pct', 0):.1f}%</td>
+            <td>${fp.get('net_pnl_usd', 0):.0f}</td>
             <td>{fp.get('max_dd_pct', 0):.1f}%</td>
             <td>{fp.get('beta_vs_btc', 0):.3f}</td>
             <td>{fp.get('n_trades', 0)}</td>
@@ -110,6 +112,27 @@ def generate_report(results_path: Path, output_path: Path) -> None:
             <td>${fp.get('spot_pnl_usd', 0):.1f}</td>
             <td>${fp.get('perp_pnl_usd', 0):.1f}</td>
         </tr>"""
+
+    # Basis stress table
+    stress_rows = ""
+    for sym in ["BTC/USDT", "ETH/USDT"]:
+        bs = basis_stress.get(sym, {})
+        scenarios = bs.get("scenarios", {})
+        breakeven = bs.get("breakeven_basis_bps", "N/A")
+        stress_rows += f"<tr><td colspan='5' style='background:#ecf0f1;font-weight:bold'>{sym} — notional total ${bs.get('total_notional_usd', 0):,.0f} | breakeven basis: {breakeven} bps</td></tr>"
+        pos_color = _GATE_COLOR["pass"]
+        stress_rows += f"<tr><td>0 bps (base)</td><td>${bs.get('base_net_pnl_usd', 0):.1f}</td><td>{bs.get('base_return_pct', 0):.2f}%</td><td>—</td><td style='color:{pos_color}'>✓ positif</td></tr>"
+        for bps_label, sc in scenarios.items():
+            pos = sc.get("still_positive", False)
+            row_color = _GATE_COLOR["pass"] if pos else _GATE_COLOR["fail"]
+            status = "✓ positif" if pos else "✗ négatif"
+            stress_rows += f"""<tr>
+                <td>{bps_label} adverse</td>
+                <td>${sc.get('adverse_cost_usd', 0):.1f}</td>
+                <td>${sc.get('stressed_net_pnl_usd', 0):.1f}</td>
+                <td>{sc.get('stressed_return_pct', 0):.2f}%</td>
+                <td style="color:{row_color}">{status}</td>
+            </tr>"""
 
     # Gate details table
     gate_rows = ""
@@ -189,12 +212,15 @@ def generate_report(results_path: Path, output_path: Path) -> None:
 </table>
 
 <h2>Résultats période complète (2021–2026)</h2>
+<p style="font-size:0.9em;color:#555">Return = sur capital total (${cfg['initial_cash_usd']:,.0f}).
+Capital alloué par paire: ${cfg['capital_per_pair_usd']:,.0f}. Hypothèse: perp=spot (basis=0).</p>
 <table>
   <tr>
     <th>Symbole</th>
     <th>Sharpe WF médian</th>
     <th>Sharpe full</th>
-    <th>Return</th>
+    <th>Return %</th>
+    <th>Net PnL $</th>
     <th>MaxDD</th>
     <th>Beta BTC</th>
     <th>Trades</th>
@@ -207,6 +233,19 @@ def generate_report(results_path: Path, output_path: Path) -> None:
   </tr>
   {full_rows}
 </table>
+
+<h2>Stress basis adverse (hypothèse: perp = spot lors de l'entrée et la sortie)</h2>
+<div class="analysis">
+  <p>La simulation utilise <code>perp_price = spot_price</code> (basis=0). En pratique, le perp peut trader
+  à un premium (contango) par rapport au spot. Ci-dessous: impact d'un basis adverse appliqué uniquement
+  à la sortie (worst case pour une position short perp).</p>
+  <table>
+    <tr><th>Scénario</th><th>Coût adverse $</th><th>Net PnL stressé $</th><th>Return stressé %</th><th>Résultat</th></tr>
+    {stress_rows}
+  </table>
+  <p style="font-size:0.85em;color:#555">Le <em>breakeven basis</em> est le niveau de basis à partir duquel le net PnL passe à zéro.
+  Un basis inférieur à ce seuil ne remet pas en cause la rentabilité.</p>
+</div>
 
 <h2>Walk-forward 8 folds (expanding)</h2>
 {fold_tables}
@@ -224,8 +263,9 @@ def generate_report(results_path: Path, output_path: Path) -> None:
   <ul>
     <li>Le funding peut rester élevé très longtemps (bull market 2021, 2024) — le time stop de 21j force des sorties prématurées.</li>
     <li>En bear market (fold 2 BTC 2022), peu de signaux. La stratégie est inactive pendant les phases de funding négatif/nul.</li>
-    <li>La simulation assume perp ≈ spot (basis ≈ 0). En pratique, un basis de 0.1-0.5% peut légèrement impacter les PnL de legs.</li>
-    <li>Liquidité: 5000$ par leg est manageable, mais scaling sur 50k+ peut impacter le slippage.</li>
+    <li><b>Hypothèse basis=0 :</b> simulation pose perp=spot (entrée et sortie). Le stress basis montre que ≥25 bps adverse peut rendre le net PnL négatif (voir section dédiée).</li>
+    <li>Liquidité: 4000$ par leg est manageable, mais scaling sur 50k+ peut impacter le slippage.</li>
+    <li><b>Accounting :</b> funding collecté quotidiennement (cash += daily_income). À la clôture: seuls spot + perp − exit_cost ajoutés. Spot + perp = 0 (delta-neutral, basis=0) → clôtures légèrement négatives.</li>
   </ul>
 </div>
 

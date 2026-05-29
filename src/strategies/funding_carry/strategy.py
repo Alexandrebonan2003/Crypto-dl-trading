@@ -202,10 +202,9 @@ class FundingCarryEngine:
             # --- Execute pending exit (1-bar delay) --------------------------
             if pending_exit is not None and open_px > 0 and pair.is_open:
                 result = pair.close(exit_spot_price=open_px)
-                legs_pnl = (
-                    result.spot_pnl + result.perp_pnl
-                    + result.funding_income - result.exit_cost
-                )
+                # NOTE: funding_income was already credited daily via collect_funding().
+                # Only price legs and exit cost are settled here to avoid double-counting.
+                legs_pnl = result.spot_pnl + result.perp_pnl - result.exit_cost
                 cash += legs_pnl
                 day_pnl += legs_pnl
                 trades.append(TradeRecord(
@@ -213,8 +212,7 @@ class FundingCarryEngine:
                     entry_date=str(pending_exit.get("entry_date", "")),
                     exit_date=str(ts)[:10],
                     hold_days=result.hold_days,
-                    notional_usd=result.funding_income + result.entry_cost + result.exit_cost
-                        - result.spot_pnl - result.perp_pnl + result.net_pnl,
+                    notional_usd=cfg.capital_per_pair_usd,
                     funding_income=result.funding_income,
                     entry_cost=result.entry_cost,
                     exit_cost=result.exit_cost,
