@@ -19,6 +19,14 @@ class Settings(BaseSettings):
         description="MLflow tracking URI",
     )
     log_level: str = Field(default="INFO", description="Loguru log level")
+    telegram_bot_token: str = Field(
+        default="",
+        description="Telegram bot token for monitoring alerts (disabled if empty)",
+    )
+    telegram_chat_id: str = Field(
+        default="",
+        description="Telegram chat ID to receive alerts (disabled if empty)",
+    )
 
     model_config = SettingsConfigDict(
         env_file=".env",
