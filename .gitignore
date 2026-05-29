@@ -23,6 +23,7 @@ env/
 data/raw/
 data/processed/
 data/_cache/
+data/paper/
 
 # MLflow
 mlruns/

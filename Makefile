@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help install lint format type test test-cov clean dataset-demo dataset audit features report-baselines report-final train-lstm train-transformer fetch-funding report-v1-5 report-v2-p0 fetch-derivatives fetch-macro resample-d1 dataset-v2 backtest-cross-sectional report-v2-p3b backtest-funding-carry report-v2-p3c
+.PHONY: help install lint format type test test-cov clean dataset-demo dataset audit features report-baselines report-final train-lstm train-transformer fetch-funding report-v1-5 report-v2-p0 fetch-derivatives fetch-macro resample-d1 dataset-v2 backtest-cross-sectional report-v2-p3b backtest-funding-carry report-v2-p3c dashboard report-v2-p7 monitor paper-reset
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*##"}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
@@ -84,6 +84,18 @@ backtest-funding-carry: ## Run V2-P3c funding carry walk-forward backtest (BTC+E
 
 report-v2-p3c: ## Generate V2-P3c funding carry HTML report
 	uv run python scripts/generate_v2_p3c_report.py
+
+dashboard: ## Launch Streamlit monitoring dashboard (port 8501)
+	streamlit run scripts/run_dashboard.py
+
+report-v2-p7: ## Generate V2-P7 monitoring infrastructure HTML report
+	uv run python scripts/generate_v2_p7_report.py
+
+monitor: ## Run V2-P7.1 daily monitoring checks and print status report
+	uv run python scripts/run_monitoring.py
+
+paper-reset: ## Archive data/paper/ → data/paper_archive/TIMESTAMP/ and reset (prompts for confirmation)
+	uv run python scripts/paper_reset.py
 
 dataset-v2: ## Full V2 dataset pipeline (5 assets + derivatives + macro + D1 resample)
 	uv run python scripts/fetch_ohlcv.py --symbol BTC/USDT,ETH/USDT,SOL/USDT,BNB/USDT,AVAX/USDT --timeframe 1h --since 2021-01-01 --exchange binance

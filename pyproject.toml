@@ -47,6 +47,7 @@ dev = [
     "jinja2>=3.1.0",
     "types-pyyaml>=6.0.12.20260408",
     "dvc>=3.67.1",
+    "streamlit>=1.28.0",
 ]
 
 [build-system]
@@ -102,6 +103,14 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = "yfinance"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "streamlit"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "scipy.*"
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

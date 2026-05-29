@@ -1,5 +1,633 @@
 # CHANGELOG
 
+## [BUGFIX-V2-P7.4] — decisions.jsonl reset-per-run, empty reasons, hold_days coherence
+
+### Objectif
+Corriger 3 problèmes dans l'infrastructure paper trading post-P7.3 :
+1. `decisions.jsonl` accumule entre les runs (240 lignes au lieu de 120) → reset run-scoped files
+2. `allocator_reason`/`overlay_reason` vides (`""`) pour HOLD/EXIT/plain-NO_TRADE → semantic values
+3. `hold_days_after` incohérent entre BTC et ETH sur un même jour (pre- vs post-increment)
+
+### Root causes
+
+**Bug 1 — accumulation decisions.jsonl**
+`_write_decision` ouvre en mode `"a"` (append). Sans reset, deux runs consécutifs
+produisaient 240 lignes au lieu de 120. Fix : `_reset_run_files()` supprime
+`decisions.jsonl`, `equity.jsonl`, `trades.jsonl` au début de `main()` avant tout
+traitement. `session.json` et `positions.json` sont intentionnellement préservés
+(état cross-run persistant).
+
+**Bug 2 — empty reason strings**
+`_determine_decision_statuses` retournait `""` pour 5 des 9 champs reason dans les
+branches ENTER/EXIT/HOLD/HALT/NO_TRADE-plain. Fix : tous les champs reason remplis
+avec des valeurs sémantiques :
+- ENTER : `"approved_capacity_ok"` / `"approved_edge_ok"`
+- EXIT : `"not_applicable_exit"` (×2)
+- HOLD : `"not_applicable_hold"` (×2)
+- HALT : `"approved_signal_ok"` / reason overlay
+- NO_TRADE plain : `"skipped_no_signal"` (×2)
+- NO_TRADE allocator : reason / `"skipped_not_reached"`
+- NO_TRADE overlay : `"approved_signal_ok"` / reason overlay
+
+**Bug 3 — hold_days_after incohérent**
+`increment_days=is_last_of_day` : seul le dernier symbole du jour déclenche
+l'incrémentation pour TOUTES les positions. En lisant `pos_after` immédiatement
+après chaque `executor.process()`, BTC (premier) lisait l'état pré-incrément
+et ETH (dernier) lisait l'état post-incrément.
+Fix : boucle day-buffered en deux phases :
+1. Traitement de chaque symbole → buffer des params dans `_day_buf`
+2. Après la boucle interne → flush `_day_buf` en lisant `executor.positions.get(sym)`
+   (état post-incrément uniforme pour tous les symboles)
+
+### Fichiers modifiés
+- `scripts/run_paper_once.py` :
+  - Ajout `_reset_run_files(paper_dir)` — supprime les 3 fichiers run-scoped
+  - `main()` : appel `_reset_run_files(PAPER_DIR)` en début
+  - `_determine_decision_statuses()` : tous les champs reason remplis avec valeurs sémantiques
+  - Boucle replay : refactorée en two-phase (buffer `_day_buf`, flush post-day)
+
+### Fichiers créés / modifiés (tests)
+- `tests/unit/paper/test_run_paper_once.py` — 6 nouveaux tests :
+  - `TestDetermineDecisionStatuses::test_never_empty_reason` (10 cas × 4 champs)
+  - `TestResetRunFiles::test_removes_jsonl_files`
+  - `TestResetRunFiles::test_preserves_persistent_files`
+  - `TestResetRunFiles::test_noop_when_files_absent`
+  - `TestConsecutiveRuns::test_two_runs_same_line_count`
+  - `TestHoldDaysProgression::test_write_decision_hold_days_progression`
+
+### Vérifications
+- `wc -l data/paper/decisions.jsonl` = 120 après chaque run ✓
+- `grep -c '"unknown"' decisions.jsonl` = 0 ✓
+- `grep -c '"allocator_reason": ""' decisions.jsonl` = 0 ✓
+- `grep -c '"overlay_reason": ""' decisions.jsonl` = 0 ✓
+- Deux runs consécutifs : toujours 120 lignes ✓
+
+### Commandes exécutées
+```bash
+make lint && make type && make test    # 698/698 passed, 0 erreur ✓
+uv run python scripts/run_paper_once.py --mock --verbose  # smoke test ✓
+wc -l data/paper/decisions.jsonl       # 120 ✓
+uv run python scripts/run_paper_once.py --mock            # second run ✓
+wc -l data/paper/decisions.jsonl       # 120 ✓
+```
+
+### Gate BUGFIX-V2-P7.4 : PASS
+
+| Critère | Statut |
+|---------|--------|
+| `make lint` : 0 erreur | ✓ |
+| `make type` : 0 erreur | ✓ |
+| `make test` : 698/698 | ✓ |
+| `decisions.jsonl` : 120 lignes après chaque run | ✓ |
+| `decisions.jsonl` : 0 occurrence de "unknown" | ✓ |
+| `decisions.jsonl` : 0 `allocator_reason` vide | ✓ |
+| `decisions.jsonl` : 0 `overlay_reason` vide | ✓ |
+| Deux runs consécutifs : 120 lignes (pas 240) | ✓ |
+| `session.json` / `positions.json` préservés | ✓ |
+
+---
+
+## [BUGFIX-V2-P7.3] — decisions.jsonl quality + make test CUDA fix
+
+### Objectif
+Corriger 4 problèmes dans l'infrastructure paper trading post-P7.2 :
+1. `decisions.jsonl` : statuts `allocator_status`/`overlay_status` toujours `"unknown"` → statuts sémantiques
+2. Ajout des champs état position et portefeuille dans chaque ligne de `decisions.jsonl`
+3. `HOLD` dupliqué dans le résumé CLI (`_DECISION_ACTION_NAMES`)
+4. `make test` cassé sur CPU-only (ImportError libcudnn.so.9 pour 5 fichiers torch)
+
+### Root cause — `"unknown"` statuts
+`overlay_notes` n'est populé que pour les paths `ENTER` et overlay-rejected.
+Pour `EXIT`, `HOLD`, `NO_TRADE` signal-level, `NO_TRADE` allocator-rejected :
+`overlay_notes = {}` → `notes.get("allocator_status", "unknown")` = `"unknown"`.
+
+### Fix : `_determine_decision_statuses(action, reason)`
+Fonction pure module-level qui dérive les statuts depuis `action` + `reason` sans
+dépendance à `overlay_notes` :
+- `ENTER` → `approved` / `approved`
+- `EXIT`, `HOLD` → `not_applicable` / `not_applicable`
+- `NO_TRADE` plain → `skipped` / `skipped`
+- `NO_TRADE allocator:*` → `rejected` / `skipped`
+- `NO_TRADE overlay:*` → `approved` / `rejected`
+- `HALT` → `approved` / `rejected`
+
+### Fichiers modifiés
+- `scripts/run_paper_once.py` :
+  - Ajout `_determine_decision_statuses(action, reason) -> tuple[str, str, str, str]`
+  - Ajout `_signal_intent(action, reason) -> str`
+  - Ajout constante `_DECISION_ACTION_NAMES = ("ENTER", "EXIT", "HOLD", "NO_TRADE", "HALT")`
+  - `_write_decision()` : signature enrichie avec 9 champs position/portfolio state ;
+    appelle `_determine_decision_statuses()` en interne (plus de fallback "unknown")
+  - Boucle principale : capture `pos_before`/`pos_after` depuis `executor.positions`
+  - Résumé CLI : utilise `_DECISION_ACTION_NAMES` (supprime le doublon HOLD)
+  - Mock period : note explicite "mock (synthetic data — NOT real market data)"
+- `conftest.py` (root) : `collect_ignore` conditionnel — exclut les 5 fichiers
+  CUDA-dépendants quand torch n'est pas importable (CPU-only fix pour `make test`)
+
+### Fichiers créés
+- `tests/unit/paper/test_run_paper_once.py` — 17 tests :
+  - `TestDetermineDecisionStatuses` : ENTER, HOLD, EXIT, NO_TRADE × 3, HALT,
+    `test_never_unknown` (7 cas × 4 valeurs)
+  - `TestSignalIntent` : 7 tests
+  - `TestDecisionActionNames` : no_duplicate, contains_all_actions
+
+### Vérifications
+- `wc -l data/paper/decisions.jsonl` = 120 ✓
+- `grep '"unknown"' decisions.jsonl` = 0 occurrences ✓
+- Champs position présents : `position_open_before`, `position_open_after`,
+  `hold_days_before`, `hold_days_after`, `current_notional_before`,
+  `current_notional_after`, `cash_after`, `equity_after`, `deployed_after` ✓
+- Résumé sans doublon HOLD ✓
+- Note mock period affichée ✓
+
+### Commandes exécutées
+```bash
+make lint && make type && make test    # 692/692 passed, 0 erreur ✓
+uv run python scripts/run_paper_once.py --mock --verbose  # smoke test ✓
+```
+
+### Gate BUGFIX-V2-P7.3 : PASS
+
+| Critère | Statut |
+|---------|--------|
+| `make lint` : 0 erreur | ✓ |
+| `make type` : 0 erreur | ✓ |
+| `make test` : 692/692 (CUDA exclus sur CPU) | ✓ |
+| `decisions.jsonl` : 120 lignes | ✓ |
+| `decisions.jsonl` : 0 occurrence de "unknown" | ✓ |
+| Champs position/portfolio dans chaque ligne | ✓ |
+| Résumé CLI sans doublon HOLD | ✓ |
+| Mock period distinguée dans le résumé | ✓ |
+
+---
+
+## [TASK-V2-P7.2] — Paper Session Management
+
+### Objectif
+Isoler les sessions de paper trading pour éviter la pollution de données entre runs.
+Implémente `session.json` (métadonnées par session), 6 checks de consistance (read-only),
+`make paper-reset` (archive + reset sans suppression permanente), et intègre le statut
+session dans le rapport de monitoring. Aucune modification à la stratégie, paramètres P3c,
+allocator, risk overlay, ni PaperExecutor.
+
+### Fichiers créés
+- `src/monitoring/session.py` — `SessionMetadata`, `SessionCheck`, `SessionCheckReport`,
+  `create_session()`, `load_session()`, `run_session_checks()` (6 checks heuristiques :
+  `session_metadata_present`, `equity_timeline_monotonicity`, `large_time_gap`,
+  `equity_reset_detection`, `funding_scope_consistency`, `trades_equity_date_range`) ;
+  `_check_*` helpers internes, `_load_equity_rows()`
+- `scripts/paper_reset.py` — `archive_and_reset()` : affiche les fichiers, demande
+  confirmation interactive ou `auto_confirm=True` (env var `PAPER_RESET_CONFIRM=1`),
+  copie via `shutil.copytree` vers `data/paper_archive/YYYY-MM-DD_HHMMSS/`, jamais de
+  suppression permanente ; `main()` entry point
+- `tests/unit/monitoring/test_session.py` — 30 tests couvrant : create/load session,
+  `overall_status` property, tous les 6 checks (cas OK + cas WARN), `archive_and_reset`,
+  intégration `MonitoringStatus` + `PaperSession`
+
+### Fichiers modifiés
+- `src/monitoring/status.py` — `MonitoringStatus` : 2 nouveaux champs `session_status`
+  et `session_reasons` ; `generate_monitoring_status()` appelle `run_session_checks()` ;
+  `session_status` exclut du `global_status` (rétrocompat `test_generate_no_data_returns_skipped`)
+- `src/monitoring/dashboard.py` — `PaperSession` : nouveau champ
+  `session: SessionMetadata | None = None` ; `load_paper_session()` appelle `load_session()`
+- `scripts/run_paper_once.py` — `main()` : crée `session.json` si absent (première itération
+  d'une session propre), sinon log "Resuming existing session"
+- `scripts/run_monitoring.py` — section "Session Data" avec session_id, created_at, mode,
+  période ; affichage des `session_reasons` ; section "Verdict" distinguant
+  "infra OK + session clean" vs "infra OK + session SUSPECTE" vs "infra ALERT/FAIL"
+- `Makefile` — ajout cible `paper-reset` + `paper-reset` dans `.PHONY`
+- `docs/runbook_paper.md` — section 7 réécrite : workflow recommandé `make paper-reset` →
+  `run_paper_once.py` → `make monitor` → `make dashboard`, explication `session.json`,
+  tableau des checks, distinction infra OK vs données exploitables, archivage sans perte
+
+### Architecture session management
+
+```
+make paper-reset
+    → scripts/paper_reset.py
+    → shutil.copytree(data/paper/, data/paper_archive/TIMESTAMP/)
+    → data/paper/ recreated empty
+
+run_paper_once.py (first run)
+    → load_session(PAPER_DIR) returns None
+    → create_session(...) → data/paper/session.json
+
+make monitor
+    → run_session_checks(PAPER_DIR)
+        1. session_metadata_present  (session.json absent → WARN)
+        2. equity_timeline_monotonicity  (non-monotone ts → WARN)
+        3. large_time_gap  (gap > 7j → WARN)
+        4. equity_reset_detection  (peak +2% puis retour start → WARN)
+        5. funding_scope_consistency  (écart > 20% → WARN)
+        6. trades_equity_date_range  (trades hors plage → WARN)
+    → MonitoringStatus.session_status (NOT in global_status — rétrocompat)
+    → Verdict: infra OK + session clean / infra OK + session SUSPECTE
+```
+
+### Tests
+- `tests/unit/monitoring/test_session.py` — 30 tests
+- **Total : 658 tests passing (excl. 5 CUDA-dependent DL tests)**
+
+### Commandes exécutées
+```bash
+make lint && make type    # 0 erreur ✓
+uv run pytest tests/unit/ -q --ignore=...  # 658/658 passed ✓
+```
+
+### Gate V2-P7.2 Session Management : PASS
+
+| Critère | Statut |
+|---------|--------|
+| `session.json` créé automatiquement au 1er run | ✓ |
+| 6 checks read-only (OK/WARN/SKIPPED) | ✓ |
+| `make paper-reset` archive sans suppression permanente | ✓ |
+| `PAPER_RESET_CONFIRM=1` pour automation | ✓ |
+| `session_status` dans MonitoringStatus (hors global_status) | ✓ |
+| Verdict distingue infra OK vs données exploitables | ✓ |
+| Runbook mis à jour (workflow recommandé, explication checks) | ✓ |
+| 30 nouveaux tests | ✓ |
+| Aucune modification stratégie / paramètres / comptabilité | ✓ |
+| `make lint && make type` : 0 erreur | ✓ |
+
+### Limites connues
+- Les 6 checks sont des **heuristiques** — un WARN session ne garantit pas que les données
+  sont inutilisables, mais signale qu'une vérification manuelle est recommandée
+- `equity_reset_detection` : sensible aux paramètres (peak_gain > 2%, drop < 0.5%) — peut
+  manquer un reset si la période de bull est très courte (< 2% de gain)
+- `funding_consistency` : skipped si `trades.jsonl` absent (pas encore de trade clôturé)
+- `large_time_gap` : 7 jours est le seuil — la stratégie P3c peut légitimement avoir des
+  périodes de 30+ jours sans trade (funding insuffisant), ce check détecte les DONNÉES manquantes
+  pas les périodes d'inactivité stratégie
+- Archive `data/paper_archive/` non gitignorée — à ajouter au `.gitignore` si non désiré
+
+### Prochaine étape recommandée
+Démarrer une vraie session paper propre :
+```bash
+make paper-reset                             # archive et recrée data/paper/
+uv run python scripts/run_paper_once.py \
+    --start 2024-01-01 --end 2025-01-01      # crée session.json + replay
+make monitor                                 # vérifier session status OK
+make dashboard                               # monitoring live
+```
+
+---
+
+## [TASK-V2-P7.1] — Monitoring Hardening
+
+### Objectif
+Renforcer la couche de monitoring V2-P7 avec des invariants comptables, un statut
+centralisé JSON, une séparation portfolio/market drift, un rapport quotidien CLI,
+et des mises à jour dashboard. Aucune modification à la stratégie, aux paramètres P3c,
+à l'allocator, au risk overlay, ni à PaperExecutor. Tout est read-only.
+
+### Fichiers créés
+- `src/monitoring/invariants.py` — `InvariantCheck`, `InvariantReport`, 4 checks :
+  `check_equity_balance` (WARN à 0.1%, FAIL à 1.0%), `check_cash_nonnegative` (tolérance $0.01),
+  `check_equity_positive` (FAIL si equity ≤ 0), `check_funding_sign_consistency` (WARN si >20%
+  jours actifs ont funding négatif) ; `run_invariant_checks()` orchestre les 4 checks
+- `src/monitoring/status.py` — `AnyMonitorStatus` (union OK/WARN/ALERT/FAIL/SKIPPED),
+  `MonitoringStatus` (dataclass), `generate_monitoring_status()`, `save_monitoring_status()`,
+  `_worst()` (pire statut, part de SKIPPED pour que all-SKIPPED → SKIPPED et non OK)
+- `scripts/run_monitoring.py` — rapport quotidien CLI : Portfolio, Accounting Invariants,
+  Portfolio Drift, Market/Input Drift ; exit code 1 si ALERT ou FAIL ; `--paper-dir` arg
+- `tests/unit/monitoring/test_invariants.py` — 22 tests (4 check functions + orchestrator)
+- `tests/unit/monitoring/test_status.py` — 8 tests (generate, save, mutability guarantee)
+
+### Fichiers modifiés
+- `src/monitoring/drift.py` — `DriftCheck` étendu : `drift_type`, `monitor_status`
+  (OK/WARN/ALERT/SKIPPED via seuils p < 0.01 → ALERT, p < 0.05 → WARN), `business_reason` ;
+  `DriftReport` étendu : `market_checks` (len=1, funding_rate_proxy), propriétés
+  `portfolio_status`, `market_status`, `global_status` ; backward-compat : `checks` reste len=2 ;
+  nouveau `compute_funding_rate_proxy_drift()` (drift_type="market")
+- `src/monitoring/dashboard.py` — `PortfolioSummary` : ajout `sharpe_reliability`
+  (UNRELIABLE/<30, LOW/<100, OK) ; `PaperSession` : ajout `invariants: InvariantReport | None` ;
+  `load_paper_session` appelle `run_invariant_checks()`
+- `scripts/run_dashboard.py` — bannière global status (OK/WARN/ALERT/FAIL), tableau Accounting
+  Invariants, Portfolio Drift séparé de Market/Input Drift, Sharpe reliability dans les KPIs
+  et l'expander System Info
+- `Makefile` — ajout cible `monitor` (uv run python scripts/run_monitoring.py)
+- `docs/runbook_paper.md` — section 5b étendue : rapport quotidien make monitor, interprétation
+  des statuts, limites Sharpe fiables, seuils drift p-value, nouveaux éléments dashboard
+- `tests/unit/monitoring/test_drift.py` — 9 nouveaux tests : monitor_status, drift_type,
+  business_reason, market_checks len, portfolio/market/global_status properties
+- `tests/unit/monitoring/test_dashboard.py` — 4 nouveaux tests : sharpe_reliability
+  UNRELIABLE/LOW/OK, load_paper_session_includes_invariants
+
+### Architecture V2-P7.1
+
+```
+data/paper/equity.jsonl
+        ↓  read-only
+src/monitoring/
+  invariants.py   ← 4 checks comptables (equity_balance, cash_nonneg, equity_pos, funding_sign)
+  drift.py        ← KS-test portfolio (equity_returns, daily_funding) + market (funding_rate_proxy)
+  status.py       ← agrège tous les subsystems → monitoring_status.json
+  dashboard.py    ← sharpe_reliability + InvariantReport dans PaperSession
+
+scripts/
+  run_monitoring.py  ← CLI quotidien, exit 1 si ALERT/FAIL
+  run_dashboard.py   ← Streamlit avec global status banner + invariants table
+```
+
+### Tests
+- `tests/unit/monitoring/test_invariants.py` — 22 tests
+- `tests/unit/monitoring/test_status.py` — 8 tests
+- `tests/unit/monitoring/test_drift.py` — 9 nouveaux tests (total 26 → 35)
+- `tests/unit/monitoring/test_dashboard.py` — 4 nouveaux tests (total 20 → 24)
+- **Total nouveaux tests : 43 · 628 tests passing (excl. 5 CUDA-dependent DL tests)**
+
+### Commandes exécutées
+```bash
+make lint && make type    # 0 erreur ✓
+uv run pytest tests/unit/ -q --ignore=tests/unit/models/test_ensemble.py \
+  --ignore=tests/unit/training/test_datasets.py \
+  --ignore=tests/unit/validation/test_walk_forward.py \
+  --ignore=tests/unit/models/test_lstm.py \
+  --ignore=tests/unit/models/test_transformer.py  # 628/628 passed ✓
+```
+
+### Gate V2-P7.1 Monitoring Hardening : PASS
+
+| Critère | Statut |
+|---------|--------|
+| Accounting invariants (4 checks, WARN/FAIL) | ✓ |
+| Drift hardening (portfolio vs market, monitor_status) | ✓ |
+| MonitoringStatus JSON centralisé | ✓ |
+| CLI make monitor (exit 1 si ALERT/FAIL) | ✓ |
+| Dashboard : global status banner, invariants table, drift séparé | ✓ |
+| Sharpe reliability (UNRELIABLE/LOW/OK) | ✓ |
+| 43 nouveaux tests | ✓ |
+| Runbook mis à jour | ✓ |
+| Aucune modification stratégie / paramètres / comptabilité | ✓ |
+| `make lint && make type` : 0 erreur | ✓ |
+
+### Limites connues
+- Sharpe annualisé non fiable avant 100 barres (~3-4 mois en D1) — signalé par sharpe_reliability
+- Drift market (funding_rate_proxy) ne s'active que sur les jours avec position ouverte (deployed_usd > $100) — cohérent avec la stratégie opportuniste P3c
+- Invariant equity_balance accepte les rows avec equity ≤ 0 comme non-violatrices (check_equity_positive les attrape séparément)
+- Le drift de features ML n'est pas surveillé (P3c est rule-based, pas ML)
+
+### Prochaine tâche recommandée
+Paper trading continu (12+ semaines) :
+- `uv run python scripts/run_paper_once.py` (quotidien ou par batch)
+- `make monitor` (quotidien)
+- `make dashboard` (monitoring live)
+- Gate V2-P6 : Sharpe paper > 1, MaxDD < 15%, écart backtest/paper < 30% sur 12+ semaines
+
+---
+
+## [TASK-V2-36/37] — V2-P7 Monitoring Infrastructure
+
+### Objectif
+Ajouter une couche d'observabilité read-only au-dessus de V2-P6 : dashboard Streamlit,
+drift detection KS, alertes Telegram optionnelles. Aucune modification de la stratégie,
+des paramètres P3c, de l'allocator whitelist ou de la comptabilité V2-P6.
+
+### Fichiers créés
+- `src/monitoring/__init__.py` — package init
+- `src/monitoring/drift.py` — `DriftCheck`, `DriftReport`, `_load_equity_rows`, `_equity_log_returns`,
+  `_daily_funding`, `compute_equity_drift`, `compute_funding_drift`, `run_drift_checks` :
+  KS-test two-sample sur returns equity + funding quotidien ; ref=60 bars / current=14 bars / p_threshold=0.01 ;
+  skipped si < 74 barres
+- `src/monitoring/alerts.py` — `AlertConfig` (from_settings, enabled property), `TelegramAlerter` :
+  `alert_new_trade`, `alert_drawdown`, `alert_drift`, `alert_reconciliation_fail` ;
+  désactivé par défaut (token vide = no-op) ; cooldown 1h par type d'alerte
+- `src/monitoring/dashboard.py` — pure data loaders (sans import Streamlit) : `load_equity_history`,
+  `load_trades`, `load_open_positions`, `PortfolioSummary`, `compute_portfolio_summary`,
+  `PaperSession`, `load_paper_session`
+- `tests/unit/monitoring/__init__.py`
+- `tests/unit/monitoring/test_drift.py` — 18 tests (loaders, KS logic, regime change, insufficient data)
+- `tests/unit/monitoring/test_alerts.py` — 17 tests (disabled mode, enabled mocked HTTP, cooldown, API failure)
+- `tests/unit/monitoring/test_dashboard.py` — 16 tests (equity loader, trades, positions, summary metrics, session loader)
+- `scripts/run_dashboard.py` — Streamlit UI (not under mypy) : Overview KPIs, equity curve Plotly,
+  daily funding bar chart, open positions table, completed trades table, drift detection table, system info
+- `scripts/generate_v2_p7_report.py` — rapport HTML V2-P7 : architecture, composants, drift status live,
+  equity summary, tests, Makefile targets, limitations
+
+### Fichiers modifiés
+- `src/config/settings.py` — ajout `telegram_bot_token: str = ""` et `telegram_chat_id: str = ""`
+- `pyproject.toml` — ajout `streamlit>=1.28.0` (dev), mypy overrides pour `streamlit` et `scipy.*`
+- `Makefile` — ajout cibles `dashboard` et `report-v2-p7`
+- `docs/runbook_paper.md` — section 5b ajoutée : dashboard, drift standalone, alertes Telegram
+
+### Architecture
+
+```
+data/paper/
+  equity.jsonl      ← written by PaperExecutor (run_paper_once.py)
+  trades.jsonl      ← completed round-trip trades
+  positions.json    ← open positions
+
+        ↓  read-only
+src/monitoring/
+  dashboard.py      ← pure data loaders + PortfolioSummary (no Streamlit dep)
+  drift.py          ← KS-test on equity returns + daily funding
+  alerts.py         ← Telegram alerter (disabled when token is empty)
+
+        ↓
+scripts/run_dashboard.py   ← Streamlit UI entry point
+```
+
+### Tests
+- `tests/unit/monitoring/test_drift.py` — 18 tests
+- `tests/unit/monitoring/test_alerts.py` — 17 tests
+- `tests/unit/monitoring/test_dashboard.py` — 16 tests
+- **Total : 51 nouveaux tests · 586 tests passing (excl. 5 CUDA-dependent DL tests)**
+
+### Commandes exécutées
+```bash
+make lint && make type && make test         # 586/586 passed, 0 erreur ✓
+uv run python scripts/generate_v2_p7_report.py  # reports/V2_p7_monitoring.html ✓
+```
+
+### Gate V2-P7 Infrastructure : PASS
+
+| Critère | Statut |
+|---------|--------|
+| Dashboard Streamlit (pure data loaders + UI) | ✓ |
+| Drift detection KS (equity returns + funding) | ✓ |
+| Telegram alerter (disabled by default, cooldown) | ✓ |
+| Settings extension (telegram_bot_token, telegram_chat_id) | ✓ |
+| 51 nouveaux tests | ✓ |
+| Rapport HTML V2-P7 | ✓ |
+| Makefile targets (dashboard, report-v2-p7) | ✓ |
+| Runbook mis à jour (section 5b monitoring) | ✓ |
+| Aucune modification stratégie / paramètres / comptabilité | ✓ |
+| `make lint && make type && make test` : 586/586 | ✓ |
+
+### Limitations connues
+- Drift detection nécessite ≥ 74 barres (60 ref + 14 current) — insuffisant pour sessions courtes
+- Dashboard nécessite le package `streamlit` (dev dependency) ; à promouvoir en core pour production
+- Alertes Telegram via HTTPS direct httpx ; pas de retry ni de queue pour les pannes réseau
+- Seulement 2 métriques surveillées (equity returns + funding) ; drift de features ML non applicable à P3c rule-based
+- Connecteur live Binance WebSocket non implémenté (V3 milestone)
+
+### Prochaine tâche recommandée
+Paper trading continu (12+ semaines) :
+- `uv run python scripts/run_paper_once.py` (quotidien ou par batch)
+- `uv run python scripts/reconcile_paper.py` (contrôle quotidien)
+- `make dashboard` (monitoring)
+- Gate V2-P6 : Sharpe paper > 1, MaxDD < 15%, écart backtest/paper < 30% sur 12+ semaines
+
+---
+
+## [BUGFIX-V2-P6] — Correction comptabilité PaperExecutor (equity model)
+
+### Bugs corrigés
+
+**Bug 1 — Equity gonflée à l'ouverture d'une position (critique)**
+- `_open_position` ne déduisait que le coût d'entrée (`cost`) du cash, pas le notional.
+- Résultat : equity = (10000 - 6.20) + 4000 = 13993.80 au lieu de ≈ 9993.80.
+- Le rapport affichait Start equity=13993.80, Latest=10083.60, return=-27.94% — incohérent avec Net PnL=+41.80.
+- Fix : `self._cash -= notional + cost` (capital réservé + frais d'entrée).
+
+**Bug 2 — Double-comptage du funding à la clôture (critique)**
+- `_accrue_funding` créditait le funding au cash chaque jour (`self._cash += daily_income`).
+- `_close_position` recréditait le total cumulé via `net_pnl = pos.funding_collected - exit_cost`, puis `self._cash += net_pnl`.
+- Conséquence : le funding était compté deux fois.
+- Fix : `self._cash += pos.notional_usd - exit_cost` (retour du capital + déduction du frais de sortie, sans double-comptage du funding).
+
+### Modèle comptable corrigé (basis=0)
+- Entrée : `cash -= notional + entry_cost` (réserve capital + frais)
+- Funding daily : `cash += notional × rate_8h × 3` (inchangé, correct)
+- Sortie : `cash += notional - exit_cost` (libère capital, déduit frais; funding déjà dans cash)
+- `net_pnl` (trade record) = `funding_collected - exit_cost` (correct pour reporting)
+- Equity = cash + deployed_usd (invariant préservé ≈ initial_cash)
+
+### Fichiers modifiés
+- `src/paper/executor.py` — `_open_position`, `_close_position`, docstring mise à jour
+- `tests/unit/paper/test_executor.py` — `test_entry_deducts_cost_from_cash`, `test_equity_after_entry` corrigés; lifecycle test ajouté (`TestLifecycle::test_lifecycle_equity_no_double_counting`)
+
+### Test smoke CLI (mode mock, après correction)
+```
+Bars: 120 | ENTER: 6, HOLD: 110, EXIT: 4
+Equity: 10349.24 USD | Cash: 2208.74 USD | Deployed: 8140.50 USD
+Net PnL: +168.57 USD (4 trades clôturés) | Open positions: BTC/USDT, ETH/USDT
+```
+Rapport HTML : Start equity=9993.80 USD, Latest=10349.24 USD, Total return=+3.56% (cohérent).
+
+### Commandes exécutées
+```bash
+make lint && make type && make test                         # 565/565 passed, 0 erreur ✓
+uv run python scripts/run_paper_once.py --mock              # smoke test ✓
+uv run python scripts/generate_v2_p6_report.py             # reports/V2_p6_paper_infra.html ✓
+```
+
+### Gate V2-P6 Infrastructure : PASS (confirmé post-bugfix)
+
+---
+
+## [TASK-V2-37/38/39/40/41/42] — V2-P6 Paper Trading Infrastructure
+
+### Objectif
+Implémenter l'infrastructure complète de paper trading pour la stratégie Funding Carry P3c :
+feed de données, service d'inférence, exécuteur simulé, réconciliation quotidienne,
+runbook opérationnel, rapport HTML et scripts CLI. Aucune API réelle, aucun capital.
+
+### Contexte V2-P5
+- P3a Directional ML : NO-GO (Sharpe WF = 0.00)
+- P3b Cross-Sectional : NO-GO (Sharpe WF = -0.19)
+- P3c Funding Carry : CONDITIONAL GO (BTC 1.479, ETH 2.483)
+- Paramètres P3c figés et non-retunable : rate=0.00015, z=1.5, hold=21
+
+### Fichiers créés
+- `src/paper/__init__.py` — package init
+- `src/paper/feed.py` — `BarSnapshot` (dataclass), `DataFeed` (ABC), `OfflineFeed` (replay depuis parquet), `MockFeed` (synthétique, 0 I/O), `LiveFeed` (stub NotImplementedError)
+- `src/paper/inference.py` — `Action` (StrEnum), `InferenceDecision`, `LiveInferenceService` : signal → allocator → overlay → ENTER/EXIT/HOLD/NO_TRADE/HALT; constantes VALIDATED_* figées P3c
+- `src/paper/executor.py` — `PaperPosition`, `PaperTrade`, `PaperPortfolioSnapshot`, `PaperExecutor` : gestion portfolio simulé, accrual funding quotidien, persistance positions.json / equity.jsonl / trades.jsonl; `ONE_WAY_COST_BPS = 15.5`
+- `src/paper/reconciliation.py` — `PortfolioState`, `ReconciliationCheck`, `ReconciliationReport`, `reconcile()` (pure function), `load_latest_snapshot()`, `load_positions_snapshot()`
+- `tests/unit/paper/__init__.py`
+- `tests/unit/paper/test_feed.py` — 13 tests (BarSnapshot, MockFeed, LiveFeed stub)
+- `tests/unit/paper/test_inference.py` — 18 tests (NO_TRADE, ENTER, HOLD, EXIT, overlay, equity update)
+- `tests/unit/paper/test_executor.py` — 21 tests (initial state, entry, funding, exit, persistence, lifecycle)
+- `tests/unit/paper/test_reconciliation.py` — 15 tests (OK/WARN/FAIL, file loaders)
+- `scripts/run_paper_once.py` — CLI replay/mock : --start, --end, --mock, --initial-cash, --verbose; loop snapshots → infer → execute; résumé terminal + persistance data/paper/
+- `scripts/reconcile_paper.py` — réconciliation quotidienne : lit equity.jsonl + positions.json, affiche rapport, exit 1 si FAIL
+- `scripts/generate_v2_p6_report.py` — rapport HTML V2-P6 : état V2, paramètres P3c figés, architecture, taxonomie des actions, commandes de lancement, sécurité, limitations
+- `docs/runbook_paper.md` — démarrage, .env format (non commis), interprétation NO_TRADE, arrêt, divergence, inactivité, fichiers persistés, extension live V3
+
+### Fichiers modifiés
+- `.gitignore` — ajout `data/paper/` (fichiers runtime non versionnés)
+
+### Architecture paper trading
+
+```
+D1 bar closes
+    │
+    ▼
+DataFeed.snapshots() → BarSnapshot
+    │  (MockFeed: synthétique | OfflineFeed: parquet | LiveFeed: stub)
+    ▼
+LiveInferenceService.infer(snapshot) → InferenceDecision
+    │  1. FundingCarrySignalGenerator (P3c frozen params)
+    │  2. OpportunisticCarryAllocator (P3a/P3b excluded by whitelist)
+    │  3. RiskOverlay (edge gate, basis guard, circuit breakers)
+    ▼
+PaperExecutor.process(decision) → PaperPortfolioSnapshot
+    │  ENTER: track position, deduct cost
+    │  HOLD: accrue funding (3×/day × notional × rate)
+    │  EXIT: realise net_pnl = funding - exit_cost
+    │  NO_TRADE/HALT: pass-through
+    │  → persiste positions.json, equity.jsonl, trades.jsonl
+    ▼
+LiveInferenceService.update_equity(snapshot.equity)
+    │  (met à jour drawdown pour circuit breakers)
+    ▼
+[quotidien] reconcile_paper.py → OK / WARN / FAIL
+```
+
+### Modèle comptable (basis=0)
+- Entrée : `cash -= entry_cost` (notional tracké dans deployed_usd, non déduit du cash)
+- Funding : `cash += notional × rate_8h × 3` (3 paiements/jour)
+- Sortie : `cash += net_pnl = funding_collected - exit_cost`
+- Equity = cash + deployed_usd (invariant conservé)
+- ONE_WAY_COST_BPS = 7.5 (spot taker) + 4.0 (perp taker) + 2×2.0 (slippage ×2 legs) = 15.5 bps
+- ROUND_TRIP_COST_BPS = 31.0 bps
+
+### Sécurité
+- Aucune API key dans le code ou les tests
+- `.env` documenté dans runbook (non commis)
+- `data/paper/` ajouté au .gitignore
+- LiveFeed lève NotImplementedError par design (accès live V3 uniquement)
+
+### Test smoke CLI (mode mock, résultats post-bugfix)
+```
+Bars: 120 | ENTER: 6, HOLD: 110, EXIT: 4
+Equity: 10349.24 USD | Cash: 2208.74 USD | Deployed: 8140.50 USD
+Net PnL: +168.57 USD | Trades: 4 | Open positions: BTC/USDT, ETH/USDT
+Start equity: 9993.80 USD | Total return: +3.56%
+```
+
+### Commandes exécutées
+```bash
+make lint && make type && make test                         # 564/564 passed, 0 erreur ✓
+uv run python scripts/run_paper_once.py --mock --verbose    # smoke test ✓
+uv run python scripts/generate_v2_p6_report.py             # reports/V2_p6_paper_infra.html ✓
+```
+
+### Gate V2-P6 Infrastructure : PASS
+
+| Critère | Statut |
+|---------|--------|
+| Feed (MockFeed, OfflineFeed, LiveFeed stub) | ✓ |
+| Inference service (signal → allocator → overlay → action) | ✓ |
+| Executor (portfolio simulé, accrual, persistance) | ✓ |
+| Réconciliation (OK/WARN/FAIL, loaders fichiers) | ✓ |
+| Runbook opérationnel | ✓ |
+| Rapport HTML V2-P6 | ✓ |
+| Scripts CLI (run_paper_once.py, reconcile_paper.py) | ✓ |
+| .gitignore data/paper/ | ✓ |
+| Aucune API key dans le code | ✓ |
+| `make lint && make type && make test` : 564/564 | ✓ |
+
+### Prochaine tâche
+V2-P6 est livré. L'étape suivante est le running continu (12+ semaines) :
+`uv run python scripts/run_paper_once.py` (quotidien) +
+`uv run python scripts/reconcile_paper.py` (contrôle).
+V2-P7 Monitoring (Streamlit, drift KS, Telegram) est optionnel.
+
+---
+
 ## [TASK-V2-34/35/36] — Portfolio allocator, risk overlay, V2-P5 report + README update
 
 ### Objectif
